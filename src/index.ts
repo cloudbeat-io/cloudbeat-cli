@@ -14,6 +14,7 @@ import runResultCmd from './cli-commands/run-result';
 import runStatusCmd from './cli-commands/run-status';
 import startCmd from './cli-commands/start';
 import syncCmd from './cli-commands/sync';
+import * as testsCmd from './cli-commands/tests';
 import { IAuth, resolveAuth } from './lib/config';
 import * as out from './lib/output';
 
@@ -30,7 +31,7 @@ program
 .option('--apiKey <apiKey>', 'your CloudBeat API key. if not specified, CB_API_KEY environment variable or the key stored by "login" command is used')
 .option('--apiBaseUrl <apiUrl>', 'API URL for a privately hosted CloudBeat instance (i.e. your local alternative to https://api.cloudbeat.io)')
 .option('-f, --failOnErrors <true|false>', 'controls whether to return non-successful exit code on errors or not')
-.option('--json', 'print command result as JSON (supported by: login, logout, whoami, init, git-info, pack, project, results)');
+.option('--json', 'print command result as JSON (supported by: login, logout, whoami, init, git-info, pack, project, results, tests)');
 
 // resolves credentials from command line flags, environment variables, or the config stored by "login" command
 const getAuth = (): IAuth => {
@@ -256,6 +257,58 @@ resultsCommands
     resultsCmd.aiData(getAuth(), resultId);
 });
 
+// tests commands (Test Health)
+const testsCommands = program
+.command('tests', { isDefault: false })
+.description('Test Health: list broken/flaky tests, prepare a fix for your local AI agent, quarantine/unquarantine/ignore tests');
+
+testsCommands
+.command('broken')
+.storeOptionsAsProperties(false)
+.passCommandToAction(false)
+.option('--project <name>', 'CloudBeat project name or id. defaults to CB_PROJECT, or the project recorded in .cloudbeat/setup.md')
+.option('--flaky', 'include flaky tests')
+.option('--environment', 'include tests failing because of the environment')
+.option('--all', 'include broken, flaky and environment tests')
+.description('list broken tests with their status, confidence, handling (quarantined, verifying...) and since when')
+.action((opts) => {
+    noCommandExecuted = false;
+    testsCmd.broken(getAuth(), opts);
+});
+
+testsCommands
+.command('fix <test>')
+.storeOptionsAsProperties(false)
+.passCommandToAction(false)
+.option('--project <name>', 'CloudBeat project name or id (not needed when <test> is a case id)')
+.option('--out <dir>', `folder to write the fix bundle into. default: ${testsCmd.DEFAULT_FIX_DIR}`)
+.option('--agent <agent>', `start a local AI coding agent with the prepared prompt: ${testsCmd.AGENTS.join(', ')}`)
+.description('download everything needed to fix a test (failure, steps, screenshots, trace, logs, history) and a PROMPT.md for your AI agent. <test> is a test name or case id')
+.action((test, opts) => {
+    noCommandExecuted = false;
+    testsCmd.fix(getAuth(), test, opts);
+});
+
+const ACTION_DESCRIPTIONS: { [action: string]: string } = {
+    'quarantine': 'skip the test in suite runs until it is unquarantined',
+    'unquarantine': 'run the test in suites again; it is confirmed fixed after it passes enough times in a row',
+    'ignore': 'keep running the test, but do not let its failures fail the run',
+    'stop-ignoring': 'let failures of the test fail the run again (after verification)',
+};
+for (const testAction of testsCmd.ACTIONS) {
+    testsCommands
+    .command(`${testAction} <test>`)
+    .storeOptionsAsProperties(false)
+    .passCommandToAction(false)
+    .option('--project <name>', 'CloudBeat project name or id (not needed when <test> is a case id)')
+    .option('--note <note>', 'note recorded with the change, e.g. what was fixed')
+    .description(ACTION_DESCRIPTIONS[testAction])
+    .action((test, opts) => {
+        noCommandExecuted = false;
+        testsCmd.runAction(getAuth(), testAction, test, opts);
+    });
+}
+
 // sync command
 program
 .command('sync <project> <filePath>', { isDefault: false })
@@ -287,6 +340,7 @@ program
 .option('--format <junit>', 'test result report format - currently only "junit" is supported')
 .option('--folder <folder>', 'path to a directory where test results will be saved. current working directory is used by default.')
 .option('--silent', 'do not print test progress details.')
+.option('--include-quarantined', 'run quarantined tests as well (Test Health skips them in suite runs by default)')
 .description('launch the specified type of test (case or suite) in CloudBeat')
 .action((testType, testId,
     {
@@ -302,6 +356,7 @@ program
         sprint: sprintName,
         folder: folder,
         silent: silent,
+        includeQuarantined,
     },
  ) => {
     noCommandExecuted = false;
@@ -315,6 +370,7 @@ program
         reportFileSuffix: suffix,
         folder: folder,
         silent: silent,
+        includeQuarantined: !!includeQuarantined,
         failOnErrors: program.failOnErrors,
         environmentName,
         environmentId: !isNaN(environmentId) ? parseInt(environmentId, 10) : environmentId,

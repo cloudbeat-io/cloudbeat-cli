@@ -8,7 +8,7 @@ const AGENT_TARGET_DIRS: { [agent: string]: string } = {
 };
 
 const AGENT_NEXT_STEPS: { [agent: string]: string } = {
-    claude: 'Open Claude Code in this directory and run /cloudbeat to start the setup wizard.',
+    claude: 'Open Claude Code in this directory and run /cloudbeat to start the setup wizard, or /cloudbeat-fix to fix a test CloudBeat flagged as broken.',
 };
 
 const listFiles = (dir: string, relDir = ''): string[] => {

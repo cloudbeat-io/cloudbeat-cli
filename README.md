@@ -17,7 +17,7 @@ The CLI ships a setup wizard for AI coding agents (currently Claude Code). Run t
 ```console
 npx @cloudbeat/cli init --agent claude
 ```
-It installs the `/cloudbeat`, `/cloudbeat-kit` and `/cloudbeat-sync` commands and the `cloudbeat-setup` skill into `.claude/`. Open Claude Code in the same directory and run `/cloudbeat`: the wizard detects your test framework, installs and configures the matching CloudBeat Kit, creates a project in CloudBeat, and delivers your code using Git integration or file upload. Files you modified locally are not overwritten, unless `--force` is specified.
+It installs the `/cloudbeat`, `/cloudbeat-kit`, `/cloudbeat-sync` and `/cloudbeat-fix` commands and the `cloudbeat-setup` skill into `.claude/`. Open Claude Code in the same directory and run `/cloudbeat`: the wizard detects your test framework, installs and configures the matching CloudBeat Kit, creates a project in CloudBeat, and delivers your code using Git integration or file upload. Files you modified locally are not overwritten, unless `--force` is specified.
 
 ### Authentication
 Instead of passing `--apiKey` and `--apiBaseUrl` to each command, the credentials can be stored once:
@@ -38,7 +38,7 @@ If the server uses a certificate issued by your company's own certificate author
 * `cloudbeat-cli logout` - removes the stored credentials.
 
 ### JSON output
-`login`, `logout`, `whoami`, `git-info`, `pack` and `project` commands support the global `--json` option. A single JSON document with `"ok": true|false` is printed to stdout, which makes the commands suitable for scripts and AI agents. Failures carry a `code`: `not_logged_in`, `invalid_api_key`, `connection_failed` (the API URL could not be reached - DNS, port, firewall/proxy or TLS certificate), `no_api_key`, `invalid_args` or `error`. `whoami` and `login` failures also include the `apiBaseUrl` that was used.
+`login`, `logout`, `whoami`, `git-info`, `pack`, `project` and `tests` commands support the global `--json` option. A single JSON document with `"ok": true|false` is printed to stdout, which makes the commands suitable for scripts and AI agents. Failures carry a `code`: `not_logged_in`, `invalid_api_key`, `connection_failed` (the API URL could not be reached - DNS, port, firewall/proxy or TLS certificate), `no_api_key`, `invalid_args`, `not_found`, `agent_not_found` or `error`. `whoami` and `login` failures also include the `apiBaseUrl` that was used.
 
 ### Manage projects
 ```console
@@ -58,6 +58,22 @@ cloudbeat-cli project status <projectNameOrId>
 * `--wait` - wait for the initial synchronization to finish.
 
 `project sync` without `--dir`/`--file` triggers Git synchronization.
+
+### Test Health: fix broken tests with your own AI agent
+CloudBeat Test Health classifies failing tests as broken, flaky or environment related, and can quarantine or ignore them. These commands bring that into your IDE. CloudBeat does not call any AI for this - the failure context is downloaded for the AI coding agent you already use locally (Claude Code, Codex, Gemini CLI, GitHub Copilot).
+```console
+cloudbeat-cli tests broken [--project <name>] [--flaky] [--environment] [--all]
+cloudbeat-cli tests fix <test> [--project <name>] [--out <dir>] [--agent claude|codex|gemini|copilot]
+cloudbeat-cli tests quarantine|unquarantine|ignore|stop-ignoring <test> [--project <name>] [--note <text>]
+```
+* `<test>` - the test name as shown in CloudBeat (e.g. `"Checkout › Apply promo code"`), or its numeric case id.
+* `--project` - project name or id. Defaults to the `CB_PROJECT` environment variable, then to the project recorded by the setup wizard in `.cloudbeat/setup.md`. Not needed with a case id.
+* `tests broken` lists broken tests with their confidence (or the source of the classification), handling (`Quarantined`, `Ignored`, `Verifying (2/3)`) and since when. `--flaky` and `--environment` add those tests, `--all` adds both.
+* `tests fix` writes `.cloudbeat/fix/<test>/` (git-ignored): `context.md` (summary, failure, steps, history, environment), `failure.json`, `history.json`, `screenshots/error.png` and `screenshots/baseline.png` (last passing run), `trace.zip` (Playwright), `logs/console.txt`, `logs/network.har`, other attachments, and `PROMPT.md` - instructions for an AI agent: find the cause, make the minimal fix to the test (or stop if it is a product defect), run it locally, then unquarantine it. Failed downloads are reported as warnings. `--agent` starts the agent's CLI with that prompt right away (`claude`, `codex`, `gemini`; for `copilot` it prints what to send in Copilot Chat).
+* `tests unquarantine` (and `stop-ignoring`) put the test into *Verifying*: it runs in suites again, and its failures do not fail the run until it passes the configured number of times in a row.
+* `start ... --include-quarantined` runs quarantined tests as well.
+
+With the Claude Code wizard installed (`init --agent claude`), `/cloudbeat-fix` does all of it: picks a broken test, downloads its context, fixes and verifies the test, and unquarantines it.
 
 ### Helpers
 * `cloudbeat-cli git-info [dir]` - detects the Git repository URL, branch, and conditions which would prevent CloudBeat from seeing the latest code (unpushed commits, missing upstream, uncommitted changes).
@@ -88,6 +104,7 @@ If test execution succeeds exit code will be 0. Otherwise exit code will be 1.
 * `--suffix <time|id>` - Report filename suffix to use. Must be either "time" or "id".
 * `--folder <folder>` - Path to a directory where test results will be saved. If not specified, results will be saved in the current working directory.
 * `--silent` - Do not print test progress details.  
+* `--include-quarantined` - Run tests quarantined by Test Health as well (they are skipped in suite runs by default).
 
 **Usage examples**:
 

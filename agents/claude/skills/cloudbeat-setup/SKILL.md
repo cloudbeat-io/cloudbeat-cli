@@ -69,7 +69,7 @@ Follow `questions/04-project.md`.
 Follow `questions/05-code-delivery.md`.
 
 ### Phase 7 - Wrap-up
-Print a recap: kit and options installed, files changed, project name and id, delivery method and sync status, and what is left for the user to do (e.g. commit and push the kit changes, add Git credentials in CloudBeat). Remind the user that for Git-synchronized projects the kit changes reach CloudBeat only after they are committed and pushed. Offer `/cloudbeat-sync` for later re-synchronization and `/cloudbeat-kit` for changing kit options.
+Print a recap: kit and options installed, files changed, project name and id, delivery method and sync status, and what is left for the user to do (e.g. commit and push the kit changes, add Git credentials in CloudBeat). Remind the user that for Git-synchronized projects the kit changes reach CloudBeat only after they are committed and pushed. Offer `/cloudbeat-sync` for later re-synchronization, `/cloudbeat-kit` for changing kit options, and `/cloudbeat-fix` for fixing tests that CloudBeat Test Health flags as broken or flaky.
 
 ## State file: `.cloudbeat/setup.md`
 
