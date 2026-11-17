@@ -21,6 +21,7 @@ export default async function(testId: number | string, testType: string, apiKey:
     environmentId = undefined,
     environmentName = undefined,
     silent = false,
+    includeQuarantined = false,
 }) {
     if (!testId) {
         console.error('"testId" argument must be specified.');
@@ -49,6 +50,8 @@ export default async function(testId: number | string, testType: string, apiKey:
         pipelineName,
         testName: projectName ? testId as string : undefined,
         projectName,
+        // Test Health: run quarantined cases too. Not in the client's RunOptions type yet, sent as is in the request body
+        ...(includeQuarantined ? { includeQuarantined: true } : {}),
     };
 
     // if project name is specified then user wants to execute case/suite by its name

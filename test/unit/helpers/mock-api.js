@@ -3,6 +3,7 @@
  * Records every request, so tests can assert on what was sent.
  */
 const http = require('http');
+const testHealth = require('../../fixtures/test-health');
 
 const API_KEY = 'test-key-0000-1111-2222';
 
@@ -17,8 +18,10 @@ function startMockApi() {
             const body = Buffer.concat(chunks).toString('latin1');
             const jsonPart = (/name="data"[\s\S]*?\r\n\r\n([\s\S]*?)\r\n--/.exec(body) || [])[1];
             const fileName = (/name="file"; filename="([^"]+)"/.exec(body) || [])[1];
-            const data = jsonPart ? JSON.parse(jsonPart) : undefined;
-            state.requests.push({ method: req.method, path: url.pathname, data, fileName });
+            const isJson = (req.headers['content-type'] || '').includes('application/json') && body;
+            const data = jsonPart ? JSON.parse(jsonPart) : isJson ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : undefined;
+            const query = Object.fromEntries([...url.searchParams].filter(([k]) => k !== 'rnd'));
+            state.requests.push({ method: req.method, path: url.pathname, data, fileName, query });
 
             const send = (code, payload) => {
                 res.writeHead(code, { 'Content-Type': typeof payload === 'string' ? 'text/plain' : 'application/json' });
@@ -61,6 +64,23 @@ function startMockApi() {
             }
             if (/^\/projects\/api\/project\/\d+\/sync$/.test(path) || /sync\/artifacts\/\d+\/?$/.test(path)) {
                 return send(200, {});
+            }
+            // Test Health
+            if (path === '/test-health/api/tests' && req.method === 'GET') {
+                const statuses = (query.status || '').split(',');
+                return send(200, { items: testHealth.items.filter(i => statuses.includes(i.status)), summary: testHealth.summary });
+            }
+            if (path === '/test-health/api/tests/fix-context') {
+                const known = query.caseId === '123' || query.caseName === testHealth.promoItem.caseName;
+                return known ? send(200, testHealth.fixContext()) : send(404, 'Test not found');
+            }
+            if (path === '/test-health/api/tests/action' && req.method === 'POST') {
+                const handling = { 'quarantine': 'quarantined', 'unquarantine': 'verifying', 'ignore': 'ignored', 'stop-ignoring': 'verifying' }[data.action];
+                return send(200, { ...testHealth.promoItem, handling, verifyPasses: 0 });
+            }
+            if (path.startsWith('/files/') && path !== '/files/missing.zip') {
+                res.writeHead(200, { 'Content-Type': 'application/octet-stream' });
+                return res.end(`content of ${path}`);
             }
             return send(404, 'not found');
         });

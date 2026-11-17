@@ -1,0 +1,555 @@
+import colors from 'colors';
+
+/*
+ * Test Health contracts (see the CloudBeat Test Health API) and the pure formatting used by the "tests" commands:
+ * the broken tests table, the fix bundle folder name, context.md and PROMPT.md.
+ * Kept free of I/O so it can be unit tested.
+ */
+
+export type TestHealthStatus = 'none' | 'flaky' | 'broken' | 'environment';
+export type TestHandling = 'running' | 'ignored' | 'quarantined' | 'verifying';
+export type TestAction = 'quarantine' | 'unquarantine' | 'ignore' | 'stop-ignoring';
+
+export interface ITestHealthItem {
+    caseId: number;
+    caseName: string;
+    projectId?: number;
+    projectName?: string;
+    suiteNames?: string[];
+    status: TestHealthStatus;
+    statusSince?: string | null;
+    handling: TestHandling;
+    handlingSince?: string | null;
+    handlingSetBy?: string | null;
+    handlingUserName?: string | null;
+    source?: string | null;
+    ruleId?: number | null;
+    confidence?: number | null;
+    reason?: string | null;
+    typicalCause?: string | null;
+    verifyPasses?: number | null;
+    passesToConfirm?: number | null;
+    lastRuns?: string[];
+    lastResultId?: number | null;
+    lastIterationId?: number | null;
+}
+
+export interface ITestHealthSummary {
+    flaky?: number;
+    broken?: number;
+    environment?: number;
+    quarantined?: number;
+    ignored?: number;
+    verifying?: number;
+    total?: number;
+}
+
+export interface IFailureInfo {
+    resultId?: number | null;
+    iterationId?: number | null;
+    runId?: string | number | null;
+    date?: string | null;
+    type?: string | null;
+    message?: string | null;
+    stacktrace?: any;
+    location?: string | null;
+    failedStep?: string | null;
+}
+
+export interface IFixContext {
+    item: ITestHealthItem;
+    failure?: IFailureInfo | null;
+    steps?: { name?: string; status?: string; duration?: number | null; failure?: any; screenshotUrl?: string | null }[] | null;
+    logs?: any[] | null;
+    attachments?: { name?: string; type?: string; subtype?: string; url?: string }[] | null;
+    screenshots?: { error?: string | null; baseline?: string | null } | null;
+    baseline?: { resultId?: number | null; date?: string | null } | null;
+    history?: { date?: string; resultId?: number; status?: string; signature?: string | null; message?: string | null }[] | null;
+    environment?: { browser?: string | null; os?: string | null; device?: string | null; location?: string | null } | null;
+}
+
+// a file written into the fix bundle, relative to the bundle folder
+export interface IBundleFile {
+    path: string;
+    description: string;
+}
+
+export const STATUS_LABELS: { [status: string]: string } = { none: 'Healthy', flaky: 'Flaky', broken: 'Broken', environment: 'Environment' };
+export const HANDLING_LABELS: { [handling: string]: string } = { running: 'Running', ignored: 'Ignored', quarantined: 'Quarantined', verifying: 'Verifying' };
+const SOURCE_LABELS: { [source: string]: string } = {
+    'rule': 'rule', 'cross-test': 'cross-test', 'history': 'history', 'correction': 'correction', 'ai': 'AI', 'manual': 'manual',
+};
+
+// --- styling ----------------------------------------------------------------------------------------
+
+export interface IStyle {
+    bold: (s: string) => string;
+    dim: (s: string) => string;
+    ok: (s: string) => string;
+    warn: (s: string) => string;
+    status: (status: string, text: string) => string;
+}
+
+const id = (s: string) => s;
+
+export const createStyle = (enabled: boolean): IStyle => {
+    if (!enabled) {
+        return { bold: id, dim: id, ok: id, warn: id, status: (_, text) => text };
+    }
+    const statusColors: { [status: string]: (s: string) => string } = { broken: colors.yellow, flaky: colors.magenta, environment: colors.cyan };
+    return {
+        bold: s => colors.bold(s),
+        dim: s => colors.grey(s),
+        ok: s => colors.green(s),
+        warn: s => colors.yellow(s),
+        status: (status, text) => (statusColors[status] || id)(text),
+    };
+};
+
+// colours only for a terminal, never with --json, and never when NO_COLOR is set (https://no-color.org)
+export const shouldUseColor = (jsonMode: boolean, stream: { isTTY?: boolean } = process.stdout, env = process.env) => {
+    if (jsonMode || ('NO_COLOR' in env && env.NO_COLOR !== '')) {
+        return false;
+    }
+    if (env.FORCE_COLOR !== undefined && env.FORCE_COLOR !== '0') {
+        return true;
+    }
+    return !!stream.isTTY;
+};
+
+// --- small formatters -------------------------------------------------------------------------------
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+const parseDate = (iso?: string | null) => {
+    if (!iso) {
+        return undefined;
+    }
+    const d = new Date(iso);
+    return isNaN(d.getTime()) ? undefined : d;
+};
+
+// "Nov 12", or "Nov 12 2025" for another year
+export const formatDay = (iso?: string | null, now = new Date()) => {
+    const d = parseDate(iso);
+    if (!d) {
+        return '—';
+    }
+    return `${MONTHS[d.getMonth()]} ${d.getDate()}${d.getFullYear() !== now.getFullYear() ? ` ${d.getFullYear()}` : ''}`;
+};
+
+// "Nov 17 08:14"
+export const formatDayTime = (iso?: string | null, now = new Date()) => {
+    const d = parseDate(iso);
+    return d ? `${formatDay(iso, now)} ${pad2(d.getHours())}:${pad2(d.getMinutes())}` : '—';
+};
+
+export const formatStatus = (status?: string | null) => (status && STATUS_LABELS[status]) || status || '—';
+
+export const formatHandling = (item: Pick<ITestHealthItem, 'handling' | 'verifyPasses' | 'passesToConfirm'>) => {
+    if (item.handling === 'verifying') {
+        return `Verifying (${item.verifyPasses || 0}/${item.passesToConfirm || 3})`;
+    }
+    return HANDLING_LABELS[item.handling] || item.handling || '—';
+};
+
+// confidence of an AI or rule decision, or where the classification came from
+export const formatConfidence = (item: Pick<ITestHealthItem, 'confidence' | 'source'>) => {
+    if (item.confidence !== null && item.confidence !== undefined) {
+        return `${Math.round(item.confidence)}%`;
+    }
+    return (item.source && item.source !== 'none' && (SOURCE_LABELS[item.source] || item.source)) || '—';
+};
+
+const truncate = (s: string, max: number) => (s.length > max ? `${s.substring(0, max - 1)}…` : s);
+
+const WINDOWS_RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)$/i;
+
+/*
+ * Folder name for a test: "Checkout › Apply promo code" -> "checkout-apply-promo-code".
+ * Letters of any alphabet are kept, everything else becomes a dash.
+ */
+export const slugify = (name: string, fallback = 'test') => {
+    let slug = (name || '')
+        .normalize('NFKD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}]+/gu, '-')
+        .replace(/^-+|-+$/g, '');
+    if (slug.length > 80) {
+        slug = slug.substring(0, 80).replace(/-+$/, '');
+    }
+    if (!slug) {
+        return fallback;
+    }
+    return WINDOWS_RESERVED.test(slug) ? `${slug}-test` : slug;
+};
+
+// a test name as a double quoted shell argument
+export const quoteArg = (s: string) => `"${s.replace(/(["\\$`])/g, '\\$1')}"`;
+
+// --- tests broken table -----------------------------------------------------------------------------
+
+export const formatTestsTable = (items: ITestHealthItem[], style: IStyle = createStyle(false), now = new Date(), maxNameWidth = 60) => {
+    const hasConfidence = items.some(i => i.confidence !== null && i.confidence !== undefined);
+    const rows = items.map(item => ({
+        item,
+        cells: [
+            truncate(item.caseName || `#${item.caseId}`, maxNameWidth),
+            formatStatus(item.status),
+            formatConfidence(item),
+            formatHandling(item),
+            formatDay(item.statusSince, now),
+        ],
+    }));
+    const headers = ['TEST', 'STATUS', hasConfidence ? 'CONF' : 'SOURCE', 'HANDLING', 'SINCE'];
+    const widths = headers.map((h, i) => Math.max(h.length, ...rows.map(r => r.cells[i].length)));
+    const gap = '  ';
+    const line = (cells: string[]) => cells.map((c, i) => (i === cells.length - 1 ? c : c.padEnd(widths[i]))).join(gap);
+
+    return [
+        style.bold(line(headers)),
+        ...rows.map(({ item, cells }) => {
+            const padded = cells.map((c, i) => (i === cells.length - 1 ? c : c.padEnd(widths[i])));
+            padded[1] = style.status(item.status, padded[1]);
+            return padded.join(gap);
+        }),
+    ].join('\n');
+};
+
+export const formatTestsFooter = (items: ITestHealthItem[], statuses: TestHealthStatus[]) => {
+    const counts = statuses.map(s => ({ s, n: items.filter(i => i.status === s).length }));
+    const what = statuses.length === 1
+        ? `${items.length} ${STATUS_LABELS[statuses[0]].toLowerCase()} test${items.length === 1 ? '' : 's'}`
+        : `${items.length} test${items.length === 1 ? '' : 's'} (${counts.map(c => `${c.n} ${STATUS_LABELS[c.s].toLowerCase()}`).join(', ')})`;
+    const hints: string[] = [];
+    if (!statuses.includes('flaky')) {
+        hints.push('--flaky for flaky ones');
+    }
+    if (!statuses.includes('environment') && statuses.includes('flaky')) {
+        hints.push('--environment for environment ones');
+    }
+    const tips = [hints.length ? `add ${hints.join(', ')}` : '', '--json for machine-readable output'].filter(Boolean);
+    return `${what} · ${tips.join(', ')}`;
+};
+
+// --- fix bundle -------------------------------------------------------------------------------------
+
+export const stackText = (stacktrace: any): string => {
+    if (!stacktrace) {
+        return '';
+    }
+    if (typeof stacktrace === 'string') {
+        return stacktrace;
+    }
+    if (Array.isArray(stacktrace)) {
+        return stacktrace.map(s => (typeof s === 'string' ? s : JSON.stringify(s))).join('\n');
+    }
+    return JSON.stringify(stacktrace, undefined, 2);
+};
+
+export const logLine = (entry: any): string => {
+    if (entry === null || entry === undefined) {
+        return '';
+    }
+    if (typeof entry !== 'object') {
+        return String(entry);
+    }
+    const time = entry.time || entry.timestamp || entry.date;
+    const level = entry.level || entry.type;
+    const message = entry.message ?? entry.msg ?? entry.text;
+    if (message === undefined) {
+        return JSON.stringify(entry);
+    }
+    const timeText = typeof time === 'number' ? new Date(time).toISOString() : time;
+    return [timeText, level ? `[${String(level).toUpperCase()}]` : '', String(message)].filter(Boolean).join(' ');
+};
+
+// source files mentioned by the failure location and the stack trace, test code first, without third party frames
+export const findSourceLocations = (failure?: IFailureInfo | null, max = 5): string[] => {
+    const text = [failure?.location || '', stackText(failure?.stacktrace)].join('\n');
+    const pattern = /((?:[A-Za-z]:)?[\w@.\\/-]*[\w-]+\.(?:[cm]?[jt]sx?|py|java|kt|cs|feature|rb|groovy|scala)):(\d+)(?::\d+)?/g;
+    const found: string[] = [];
+    let match: RegExpExecArray | null;
+    while ((match = pattern.exec(text)) !== null) {
+        const file = match[1].replace(/^file:\/\//, '');
+        if (/node_modules|site-packages|[\\/]internal[\\/]|^node:|^java\.|^org\.junit|^System\./.test(file)) {
+            continue;
+        }
+        const loc = `${file}:${match[2]}`;
+        // the same file reported with and without the agent's folder prefix
+        const same = (a: string, b: string) => a === b || a.endsWith(`/${b}`) || b.endsWith(`/${a}`);
+        if (!found.some(f => same(f.replace(/\\/g, '/'), loc.replace(/\\/g, '/')))) {
+            found.push(loc);
+        }
+    }
+    return found.slice(0, max);
+};
+
+export const isPlaywright = (ctx: IFixContext) => (ctx.attachments || []).some(a => (a.subtype || '').toLowerCase() === 'playwrighttrace');
+
+export interface IHistorySummary {
+    runs: number;
+    failures: number;
+    signatures: number;
+    text: string;
+}
+
+export const summarizeHistory = (ctx: IFixContext, now = new Date()): IHistorySummary => {
+    const history = ctx.history || [];
+    const failed = history.filter(h => /fail|broken|error/i.test(h.status || ''));
+    const signatures = new Set(failed.map(h => h.signature).filter(Boolean)).size;
+    const parts = [`${history.length} run${history.length === 1 ? '' : 's'}`];
+    if (ctx.item.statusSince && ctx.item.status !== 'none') {
+        parts.push(`${ctx.item.status === 'flaky' ? 'flaky' : 'failing'} since ${formatDay(ctx.item.statusSince, now)}`);
+    }
+    else if (failed.length) {
+        parts.push(`${failed.length} failed`);
+    }
+    if (failed.length > 1) {
+        parts.push(signatures <= 1 ? 'same signature' : `${signatures} different signatures`);
+    }
+    return { runs: history.length, failures: failed.length, signatures, text: parts.join(', ') };
+};
+
+// the command that puts the test back into normal runs once fixed
+export const followUpAction = (item: ITestHealthItem): TestAction | undefined => {
+    if (item.handling === 'quarantined') {
+        return 'unquarantine';
+    }
+    if (item.handling === 'ignored') {
+        return 'stop-ignoring';
+    }
+    return undefined;
+};
+
+export const testRef = (item: ITestHealthItem) =>
+    `${quoteArg(item.caseName)}${item.projectName ? ` --project ${quoteArg(item.projectName)}` : ''}`;
+
+const formatDuration = (ms?: number | null) => {
+    if (ms === null || ms === undefined) {
+        return '';
+    }
+    return ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms)}ms`;
+};
+
+const mdCell = (s: any) => String(s ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ').substring(0, 160);
+
+const fence = (text: string) => {
+    const ticks = text.includes('```') ? '````' : '```';
+    return `${ticks}\n${text}\n${ticks}`;
+};
+
+const classificationLine = (item: ITestHealthItem) => {
+    const source = item.source && item.source !== 'none'
+        ? ` (decided by ${item.source === 'rule' && item.ruleId ? `rule #${item.ruleId}` : SOURCE_LABELS[item.source] || item.source}${item.confidence !== null && item.confidence !== undefined ? `, ${Math.round(item.confidence)}% confidence` : ''})`
+        : '';
+    return `${item.reason || 'no reason recorded'}${source}`;
+};
+
+export const buildContextMarkdown = (ctx: IFixContext, files: IBundleFile[], now = new Date()) => {
+    const { item } = ctx;
+    const failure = ctx.failure || {};
+    const lines: string[] = [];
+    lines.push(`# ${item.caseName}`, '');
+    lines.push('Failure context downloaded from CloudBeat Test Health. Contains no secrets added by the CLI.', '');
+
+    lines.push('## Test', '');
+    lines.push(`- Project: ${item.projectName || item.projectId || '—'}`);
+    lines.push(`- Case id: ${item.caseId}`);
+    if (item.suiteNames?.length) {
+        lines.push(`- Suites: ${item.suiteNames.join(', ')}`);
+    }
+    lines.push(`- Status: ${formatStatus(item.status)} since ${formatDayTime(item.statusSince, now)}`);
+    lines.push(`- Handling: ${formatHandling(item)}${item.handlingSetBy ? ` (set by ${item.handlingUserName || item.handlingSetBy}${item.handlingSince ? ` on ${formatDay(item.handlingSince, now)}` : ''})` : ''}`);
+    if (item.lastRuns?.length) {
+        lines.push(`- Last runs (oldest → newest; P pass, F fail, R passed on retry, S skipped): ${item.lastRuns.join(' ')}`);
+    }
+    lines.push('');
+
+    lines.push('## Why CloudBeat flagged it', '');
+    lines.push(`- Reason: ${classificationLine(item)}`);
+    if (item.typicalCause) {
+        lines.push(`- Typical cause: ${item.typicalCause}`);
+    }
+    lines.push('');
+
+    lines.push('## Last failure', '');
+    lines.push(`- Date: ${formatDayTime(failure.date, now)}${failure.resultId ? ` · result #${failure.resultId}` : ''}${failure.iterationId ? ` · iteration #${failure.iterationId}` : ''}${failure.runId ? ` · run ${failure.runId}` : ''}`);
+    if (failure.type) {
+        lines.push(`- Type: ${failure.type}`);
+    }
+    if (failure.failedStep) {
+        lines.push(`- Failed step: ${failure.failedStep}`);
+    }
+    if (failure.location) {
+        lines.push(`- Location: ${failure.location}`);
+    }
+    lines.push('', 'Message:', '', fence(failure.message || '(no message)'));
+    const stack = stackText(failure.stacktrace);
+    if (stack) {
+        lines.push('', 'Stack trace:', '', fence(stack));
+    }
+    lines.push('');
+
+    if (ctx.steps?.length) {
+        lines.push('## Steps', '');
+        ctx.steps.forEach((step, i) => {
+            const failed = /fail|broken|error/i.test(step.status || '');
+            const duration = formatDuration(step.duration);
+            lines.push(`${i + 1}. ${failed ? '✖ ' : ''}${step.name || '(step)'} — ${step.status || '?'}${duration ? `, ${duration}` : ''}`);
+            if (step.failure) {
+                const message = typeof step.failure === 'string' ? step.failure : step.failure.message || JSON.stringify(step.failure);
+                lines.push(`   - Error: ${String(message).split('\n')[0]}`);
+            }
+        });
+        lines.push('');
+    }
+
+    if (ctx.history?.length) {
+        lines.push('## History', '', `${summarizeHistory(ctx, now).text}.`, '');
+        lines.push('| Date | Result | Status | Signature | Message |', '| --- | --- | --- | --- | --- |');
+        for (const h of ctx.history) {
+            lines.push(`| ${formatDayTime(h.date, now)} | ${h.resultId ? `#${h.resultId}` : ''} | ${mdCell(h.status)} | ${mdCell(h.signature)} | ${mdCell(h.message)} |`);
+        }
+        lines.push('');
+    }
+
+    if (ctx.baseline) {
+        lines.push('## Baseline (last pass)', '', `- ${formatDayTime(ctx.baseline.date, now)}${ctx.baseline.resultId ? ` · result #${ctx.baseline.resultId}` : ''}`, '');
+    }
+
+    const env = ctx.environment;
+    if (env && Object.values(env).some(Boolean)) {
+        lines.push('## Environment', '');
+        for (const [key, value] of Object.entries(env)) {
+            if (value) {
+                lines.push(`- ${key[0].toUpperCase()}${key.substring(1)}: ${value}`);
+            }
+        }
+        lines.push('');
+    }
+
+    lines.push('## Files', '');
+    files.forEach(f => lines.push(`- \`${f.path}\` — ${f.description}`));
+    lines.push('');
+
+    const links = [
+        ctx.screenshots?.error ? `- Error screenshot: ${ctx.screenshots.error}` : '',
+        ctx.screenshots?.baseline ? `- Baseline screenshot: ${ctx.screenshots.baseline}` : '',
+        ...(ctx.attachments || []).filter(a => a.url).map(a => `- ${a.name || a.subtype || 'attachment'}: ${a.url || ''}`),
+    ].filter(Boolean);
+    if (links.length) {
+        lines.push('## Links', '', 'Downloading these requires your CloudBeat API key.', '', ...links, '');
+    }
+    return lines.join('\n');
+};
+
+export interface IPromptOptions {
+    // bundle folder as shown to the agent, relative to the working directory
+    dir: string;
+    files: IBundleFile[];
+    now?: Date;
+}
+
+const STATUS_GUIDANCE: { [status: string]: string } = {
+    broken: 'It fails consistently, so the test most likely no longer matches the application (changed locator, text, flow or test data).',
+    flaky: 'It fails intermittently, so look for timing problems: missing waits for an element or network call, order dependent tests, shared test data, animations. A fix must make it pass reliably, not just once.',
+    environment: 'CloudBeat attributes it to the environment (unreachable host, DNS, certificate, infrastructure). Check first whether the test code is involved at all - e.g. a hard-coded URL or host that changed. If it is purely infrastructure, there may be nothing to fix in the code: say so.',
+};
+
+export const buildPromptMarkdown = (ctx: IFixContext, { dir, files, now = new Date() }: IPromptOptions) => {
+    const { item } = ctx;
+    const failure = ctx.failure || {};
+    const has = (p: string) => files.some(f => f.path === p);
+    const locations = findSourceLocations(failure);
+    const action = followUpAction(item);
+    const lines: string[] = [];
+
+    lines.push(`# Fix the failing test: ${item.caseName}`, '');
+    lines.push(`CloudBeat Test Health flagged this test as **${formatStatus(item.status)}** (handling: ${formatHandling(item)}). Everything known about the failure was downloaded into \`${dir}/\`. CloudBeat did not use any AI for this - you are the one doing the analysis, on this machine.`, '');
+
+    lines.push('## What failed and why', '');
+    lines.push(`- Test: "${item.caseName}"${item.projectName ? ` in CloudBeat project "${item.projectName}"` : ''}`);
+    lines.push(`- CloudBeat's classification: ${classificationLine(item)}`);
+    if (item.typicalCause) {
+        lines.push(`- Typical cause: ${item.typicalCause}`);
+    }
+    lines.push(`- Error: \`${[failure.type, (failure.message || '').split('\n')[0]].filter(Boolean).join(': ') || 'no message'}\``);
+    if (failure.failedStep) {
+        lines.push(`- Failed step: ${failure.failedStep}`);
+    }
+    lines.push(`- History: ${summarizeHistory(ctx, now).text}`);
+    lines.push('', STATUS_GUIDANCE[item.status] || '', '');
+
+    lines.push('## Where the test likely lives', '');
+    if (locations.length) {
+        locations.forEach(l => lines.push(`- \`${l}\``));
+    }
+    else {
+        lines.push('- No source location was reported.');
+    }
+    const leaf = item.caseName.split(/›|>|\s\/\s/).pop()!.trim();
+    lines.push(`- Otherwise search the repository for the test title "${leaf}".`, '');
+    if (locations.length) {
+        lines.push('Paths come from the CloudBeat agent that ran the test, so the folder prefix may differ from this repository - match them by the trailing part.', '');
+    }
+
+    lines.push(`## Files in \`${dir}/\``, '');
+    files.filter(f => f.path !== 'PROMPT.md').forEach(f => lines.push(`- \`${f.path}\` — ${f.description}`));
+    lines.push('');
+
+    let n = 1;
+    const step = (text: string) => lines.push(`${n++}. ${text}`);
+    lines.push('## What to do', '');
+    step('Read `context.md` (error, stack trace, steps, history), and `logs/console.txt` if present.');
+    if (has('screenshots/error.png') && has('screenshots/baseline.png')) {
+        step('Compare `screenshots/baseline.png` (last passing run) with `screenshots/error.png` (the failure): what changed on the page?');
+    }
+    else if (has('screenshots/error.png')) {
+        step('Look at `screenshots/error.png`: the page at the moment of the failure.');
+    }
+    if (has('trace.zip')) {
+        step(`Inspect the Playwright trace of the failing run: \`npx playwright show-trace ${dir}/trace.zip\` opens it for the user. If you cannot use a UI, unzip it into a temporary folder and read the \`*.trace\` and \`*.network\` files (JSON lines: actions, console, network, DOM snapshots).`);
+    }
+    if (has('logs/network.har')) {
+        step('`logs/network.har` has the network traffic of the failing run - check failed or slow requests around the failed step.');
+    }
+    step('Find the root cause, then make the **minimal** change to the **test code** (locator, wait, test data, outdated expectation) so it matches how the application behaves now. Do not change application code. Do not hide the failure: no blanket retries, fixed sleeps, skipping the test, or assertions weakened until they always pass.');
+    step('If the evidence shows a real product defect - the application is wrong, not the test - **stop**: do not change the test. Explain the evidence to the user, and suggest marking the failure as a defect in CloudBeat.');
+    step(`Run the test locally with the project's usual command, filtered to this test (e.g. Playwright: \`npx playwright test <file> -g "${leaf}"\`; pytest: \`pytest <file> -k "<name>"\`; Maven: \`mvn test -Dtest=<Class>#<method>\`).${item.status === 'flaky' ? ' As it is flaky, run it several times (e.g. Playwright `--repeat-each 5`).' : ''} Repeat until it passes.`);
+    if (action) {
+        step(`When it passes, summarize the change for the user and run:\n\n   \`\`\`\n   cloudbeat-cli tests ${action} ${testRef(item)} --note "<what changed, one line>"\n   \`\`\`\n\n   CloudBeat then runs the test in suites again, and confirms the fix after ${item.passesToConfirm || 3} passes in a row (until then its failures do not fail the run). Use \`npx --no -- cloudbeat-cli\` if the CLI is installed in the project only.`);
+    }
+    else {
+        step('When it passes, summarize the change for the user. The test already runs in suites, so nothing has to be changed in CloudBeat.');
+    }
+    step('Do not commit or push unless the user asks. Remind them that CloudBeat runs the committed code: Git-synchronized projects need a push, upload projects a `cloudbeat-cli project sync`.');
+    lines.push('');
+    return lines.join('\n');
+};
+
+// --- quarantine / unquarantine / ignore / stop-ignoring -------------------------------------------
+
+const PAST_TENSE: { [action: string]: string } = {
+    'quarantine': 'Quarantined', 'unquarantine': 'Unquarantined', 'ignore': 'Ignored', 'stop-ignoring': 'Stopped ignoring',
+};
+
+// what the new handling means for suite runs
+export const formatActionResult = (action: TestAction, item: ITestHealthItem) => {
+    const done = PAST_TENSE[action] || action;
+    const passes = item.passesToConfirm || 3;
+    switch (item.handling) {
+        case 'verifying':
+            return `${done} → Verifying. Runs in suites again; failures won’t fail the run until it passes ${passes} time${passes === 1 ? '' : 's'} in a row.`;
+        case 'running':
+            return `${done} → Running. Runs in suites again, and its failures fail the run.`;
+        case 'quarantined':
+            return `${done} → Quarantined. Skipped in suite runs (run it anyway with "start … --include-quarantined"); unquarantine it once fixed.`;
+        case 'ignored':
+            return `${done} → Ignored. Still runs in suites, but its failures won’t fail the run.`;
+        default:
+            return `${done} → ${formatHandling(item)}.`;
+    }
+};

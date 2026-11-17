@@ -13,7 +13,7 @@ Exactly one JSON document on stdout:
 - success: `{ "ok": true, ... }`, exit code 0
 - failure: `{ "ok": false, "code": "<code>", "error": "<message>" }`, exit code 1. `whoami` and `login` failures also include `apiBaseUrl` - the URL used (for `not_logged_in`: the URL a login would use).
 
-Codes: `not_logged_in`, `invalid_api_key`, `connection_failed` (the API URL could not be reached: DNS, port, firewall/proxy, TLS certificate - no HTTP response), `no_api_key`, `invalid_args`, `error`.
+Codes: `not_logged_in`, `invalid_api_key`, `connection_failed` (the API URL could not be reached: DNS, port, firewall/proxy, TLS certificate - no HTTP response), `no_api_key`, `invalid_args`, `not_found`, `agent_not_found`, `error`.
 
 With `--wait`, a synchronization that finishes with a failure is still `"ok": true` (the command itself worked) - always check `sync.syncStatus` (`success` | `failure` | `in progress`), `sync.message` and `sync.details` (the actual reason, e.g. "Authentication failed..." behind the generic message "Git operation failed.").
 
@@ -29,6 +29,11 @@ With `--wait`, a synchronization that finishes with a failure is still `"ok": tr
 | `cb --json project create --name <n> --type <t> --sync <git\|manual\|none> [...]` | creates a project, returns `projectId` |
 | `cb --json project sync <nameOrId> [--dir <dir>] [--wait]` | without `--dir`: trigger Git synchronization. With `--dir`: pack and upload |
 | `cb --json project status <nameOrId>` | current `sync` status |
+| `cb --json tests broken [--project <name>] [--flaky] [--environment] [--all]` | Test Health: `items[]` (`caseId`, `caseName`, `status` broken\|flaky\|environment, `handling` running\|ignored\|quarantined\|verifying, `reason`, `confidence`, `verifyPasses`, `passesToConfirm`, `lastRuns`), `summary` |
+| `cb --json tests fix <nameOrCaseId> [--project <name>] [--out <dir>]` | writes the fix bundle to `.cloudbeat/fix/<test>/`: `dir`, `prompt` (PROMPT.md), `context` (context.md), `files[]`, `warnings[]` (failed downloads), `item` |
+| `cb --json tests quarantine\|unquarantine\|ignore\|stop-ignoring <nameOrCaseId> [--project <name>] [--note <text>]` | changes how CloudBeat handles the test, returns the updated `item` |
+
+`tests` commands take the project from `--project`, then `CB_PROJECT`, then the "project id / name / type" line of `.cloudbeat/setup.md`; a numeric case id needs no project.
 
 ### `project create` options
 - `--type`: see `project-types.md`

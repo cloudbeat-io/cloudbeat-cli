@@ -201,6 +201,7 @@ describe('cloudbeat-cli end to end', () => {
         assert.strictEqual(first.code, 0);
         assert.ok(first.json.created.includes(path.join('.claude', 'commands', 'cloudbeat.md')));
         assert.ok(first.json.created.some(f => f.endsWith(path.join('cloudbeat-setup', 'SKILL.md'))));
+        assert.ok(first.json.created.includes(path.join('.claude', 'commands', 'cloudbeat-fix.md')));
 
         const edited = path.join(projectDir, '.claude', 'commands', 'cloudbeat.md');
         fs.appendFileSync(edited, '\nlocal edit\n');
