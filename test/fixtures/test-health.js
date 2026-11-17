@@ -26,8 +26,8 @@ const items = [
 
 const summary = { flaky: 1, broken: 4, environment: 1, quarantined: 2, ignored: 3, verifying: 1, total: 6 };
 
-// URLs are relative to the API base URL, like the ones served by CloudBeat; "/files/missing.zip" answers 404
-const fixContext = () => ({
+// URLs are absolute public file URLs, like CloudBeat's /localfiles/ ones; "/files/missing.zip" answers 404
+const fixContext = (base = 'http://files.example') => ({
     item: promoItem,
     failure: {
         resultId: 1842, iterationId: 55555, runId: 'a1b2c3', date: '2026-11-17T08:14:00',
@@ -39,15 +39,15 @@ const fixContext = () => ({
     },
     steps: [
         { name: 'Open cart', status: 'passed', duration: 1200, failure: null, screenshotUrl: null },
-        { name: 'Fill promo code', status: 'failed', duration: 30010, failure: { message: 'locator.fill: Timeout 30000ms exceeded.' }, screenshotUrl: '/files/error.png' },
+        { name: 'Fill promo code', status: 'failed', duration: 30010, failure: { message: 'locator.fill: Timeout 30000ms exceeded.' }, screenshotUrl: `${base}/files/error.png` },
     ],
     logs: [{ time: 1763367240000, level: 'info', message: 'navigating to /cart' }, 'plain line'],
     attachments: [
-        { name: 'trace.zip', type: 'file', subtype: 'PlaywrightTrace', url: '/files/trace.zip' },
-        { name: 'network.har', type: 'file', subtype: 'HAR', url: '/files/network.har' },
-        { name: 'video.webm', type: 'video', subtype: 'Video', url: '/files/missing.zip' },
+        { name: 'trace.zip', type: 'PlaywrightTrace', subtype: 'PlaywrightTrace', url: `${base}/files/trace.zip` },
+        { name: 'network.har', type: 'Har', subtype: 'Har', url: `${base}/files/network.har` },
+        { name: 'video.webm', type: 'Video', subtype: 'Video', url: `${base}/files/missing.zip` },
     ],
-    screenshots: { error: '/files/error.png', baseline: '/files/baseline.png' },
+    screenshots: { error: `${base}/files/error.png`, baseline: `${base}/files/baseline.png` },
     baseline: { resultId: 1790, date: '2026-11-11T08:12:00' },
     history: Array.from({ length: 10 }, (_, i) => ({
         date: `2026-11-${String(8 + i).padStart(2, '0')}T08:14:00`, resultId: 1780 + i * 7,

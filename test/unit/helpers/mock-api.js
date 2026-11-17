@@ -10,6 +10,7 @@ const API_KEY = 'test-key-0000-1111-2222';
 function startMockApi() {
     const state = { projects: [{ id: 7, name: 'Demo', type: 'Playwright' }], sync: {}, requests: [], nextId: 100 };
 
+    let apiUrl;
     const server = http.createServer((req, res) => {
         const chunks = [];
         req.on('data', c => chunks.push(c));
@@ -28,6 +29,17 @@ function startMockApi() {
                 res.end(typeof payload === 'string' ? payload : JSON.stringify(payload));
             };
 
+            // public file URLs (like CloudBeat's /localfiles/): no credentials needed, and none may be sent
+            if (url.pathname.startsWith('/files/')) {
+                if (req.headers['x-api-key'] || url.searchParams.has('apiKey')) {
+                    return send(400, 'credentials must not be sent to file URLs');
+                }
+                if (url.pathname === '/files/missing.zip') {
+                    return send(404, 'not found');
+                }
+                res.writeHead(200, { 'Content-Type': 'application/octet-stream' });
+                return res.end(`content of ${url.pathname}`);
+            }
             // the key must arrive as a header - never in the URL
             if (url.searchParams.has('apiKey')) {
                 return send(400, 'apiKey must not be sent as a query parameter');
@@ -68,19 +80,15 @@ function startMockApi() {
             // Test Health
             if (path === '/test-health/api/tests' && req.method === 'GET') {
                 const statuses = (query.status || '').split(',');
-                return send(200, { items: testHealth.items.filter(i => statuses.includes(i.status)), summary: testHealth.summary });
+                return send(200, { statusCode: 200, data: { items: testHealth.items.filter(i => statuses.includes(i.status)), summary: testHealth.summary } });
             }
             if (path === '/test-health/api/tests/fix-context') {
                 const known = query.caseId === '123' || query.caseName === testHealth.promoItem.caseName;
-                return known ? send(200, testHealth.fixContext()) : send(404, 'Test not found');
+                return known ? send(200, { statusCode: 200, data: testHealth.fixContext(apiUrl) }) : send(404, { message: 'Test not found' });
             }
             if (path === '/test-health/api/tests/action' && req.method === 'POST') {
                 const handling = { 'quarantine': 'quarantined', 'unquarantine': 'verifying', 'ignore': 'ignored', 'stop-ignoring': 'verifying' }[data.action];
-                return send(200, { ...testHealth.promoItem, handling, verifyPasses: 0 });
-            }
-            if (path.startsWith('/files/') && path !== '/files/missing.zip') {
-                res.writeHead(200, { 'Content-Type': 'application/octet-stream' });
-                return res.end(`content of ${path}`);
+                return send(200, { statusCode: 200, data: { ...testHealth.promoItem, handling, verifyPasses: 0 } });
             }
             return send(404, 'not found');
         });
@@ -88,8 +96,9 @@ function startMockApi() {
 
     return new Promise(resolve => {
         server.listen(0, '127.0.0.1', () => {
+            apiUrl = `http://127.0.0.1:${server.address().port}`;
             resolve({
-                url: `http://127.0.0.1:${server.address().port}`,
+                url: apiUrl,
                 state,
                 close: () => new Promise(done => server.close(done)),
             });

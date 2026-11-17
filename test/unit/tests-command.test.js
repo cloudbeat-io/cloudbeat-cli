@@ -212,6 +212,7 @@ describe('tests commands against a mocked API', () => {
     it('tests fix reports unknown tests and agents', async () => {
         const missing = await cli(['--json', 'tests', 'fix', 'Nope', '--project', 'P']);
         assert.strictEqual(missing.json.code, 'not_found');
+        assert.match(missing.json.error, /Test not found/);
         const agent = await cli(['--json', 'tests', 'fix', '123', '--agent', 'clippy']);
         assert.strictEqual(agent.json.code, 'invalid_args');
         const noAgent = await cli(['tests', 'fix', '123', '--agent', 'claude', '--out', 'out'], { env: { PATH: '' } });
