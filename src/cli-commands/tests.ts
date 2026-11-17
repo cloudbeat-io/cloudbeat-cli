@@ -6,9 +6,10 @@ import axios from 'axios';
 import { IAuth } from '../lib/config';
 import * as out from '../lib/output';
 import {
-    buildContextMarkdown, buildPromptMarkdown, createStyle, formatActionResult, formatConfidence, formatDayTime, formatStatus,
-    formatTestsFooter, formatTestsTable, IBundleFile, IFixContext, IStyle, ITestHealthItem, logLine, shouldUseColor, slugify,
-    STATUS_LABELS, summarizeHistory, TestAction, TestHealthStatus,
+    buildContextMarkdown, buildPromptMarkdown, createStyle, formatActionResult, formatBackfillDone, formatBackfillProgress, formatConfidence,
+    formatDayTime, formatMs, formatOptimizeFooter, formatOptimizeTable, formatStatus, formatTestsFooter, formatTestsTable, IBackfillStatus,
+    IBundleFile, IFixContext, IOptimizeReport, IStyle, ITestHealthItem, logLine, shouldUseColor, slugify, STATUS_LABELS, summarizeHistory,
+    TestAction, TestHealthStatus, totalSavingMs,
 } from '../lib/testHealth';
 
 /*
@@ -18,6 +19,8 @@ import {
  */
 
 const TESTS_PATH = '/test-health/api/tests';
+const OPTIMIZE_PATH = '/test-health/api/optimize';
+const BACKFILL_PATH = '/test-health/api/projects/backfill';
 export const DEFAULT_FIX_DIR = path.join('.cloudbeat', 'fix');
 const DOWNLOAD_TIMEOUT = 120 * 1000;
 const MAX_REDIRECTS = 5;
@@ -153,6 +156,157 @@ export const broken = async (auth: IAuth, opts: ITestsBrokenOptions) => {
     catch (e: any) {
         return failWithApiError('Failed to get tests', e);
     }
+};
+
+// --- tests optimize ---------------------------------------------------------------------------------
+
+export interface ITestsOptimizeOptions {
+    project?: string;
+    days?: string;
+}
+
+const parseDays = (value: string | undefined, fallback: number, max: number) => {
+    if (value === undefined || value === '') {
+        return fallback;
+    }
+    const days = /^\d+$/.test(String(value).trim()) ? parseInt(String(value), 10) : NaN;
+    if (!(days >= 1 && days <= max)) {
+        return out.fail(`--days must be a number from 1 to ${max}.`, 'invalid_args');
+    }
+    return days;
+};
+
+export const optimize = async (auth: IAuth, opts: ITestsOptimizeOptions) => {
+    const project = resolveProject(opts.project);
+    if (!project) {
+        return out.fail(PROJECT_REQUIRED, 'invalid_args');
+    }
+    const days = parseDays(opts.days, 30, 90);
+    try {
+        const report: IOptimizeReport = await client(auth).getJson(OPTIMIZE_PATH, { ...projectParams(project), days });
+        const items = report?.items || [];
+        const st = style();
+        const projectLabel = project.projectName || `#${project.projectId || ''}`;
+        const human = items.length === 0
+            ? `No optimizations found in project "${projectLabel}" (last ${report?.days || days} days).`
+            : `${formatOptimizeTable(items, st)}\n${st.dim(formatOptimizeFooter(report))}`;
+        return out.success({ project: projectParams(project), report: { ...report, items } }, human);
+    }
+    catch (e: any) {
+        return failWithApiError('Failed to get the optimizations', e);
+    }
+};
+
+// --- tests analyze-history --------------------------------------------------------------------------
+
+export interface ITestsAnalyzeHistoryOptions {
+    project?: string;
+    days?: string;
+    reset?: boolean;
+    wait?: boolean;
+}
+
+const NO_POLICY = 'Assign a failure policy to this project first (Test Health › Policies).';
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+// 2 s; CB_POLL_INTERVAL_MS shortens it in tests
+const pollInterval = () => {
+    const env = parseInt(process.env.CB_POLL_INTERVAL_MS || '', 10);
+    return env >= 0 ? env : 2000;
+};
+
+export const analyzeHistory = async (auth: IAuth, opts: ITestsAnalyzeHistoryOptions) => {
+    const project = resolveProject(opts.project);
+    if (!project) {
+        return out.fail(PROJECT_REQUIRED, 'invalid_args');
+    }
+    const days = parseDays(opts.days, 60, 180);
+    const reset = opts.reset !== false;
+    const wait = opts.wait ?? (!!process.stdout.isTTY && !out.isJsonMode());
+    const api = client(auth);
+    const st = style();
+
+    let status: IBackfillStatus;
+    let attached = false;
+    try {
+        status = await api.postJson(BACKFILL_PATH, { ...projectParams(project), days, reset });
+    }
+    catch (e: any) {
+        const httpStatus = out.httpStatus(e);
+        if (httpStatus === 409 && e?.response?.data && typeof e.response.data === 'object') {
+            // an analysis is already running for this project: follow that one
+            status = unwrap(e.response.data);
+            attached = true;
+        }
+        else if (httpStatus === 400) {
+            return out.fail(NO_POLICY, 'no_policy');
+        }
+        else {
+            return failWithApiError('Failed to start the history analysis', e);
+        }
+    }
+    if (attached) {
+        out.info(st.dim(`An analysis is already running for this project (started ${formatDayTime(status?.startedAt)}) - following it.`));
+    }
+
+    if (!wait || !status || status.state !== 'running') {
+        return finishBackfill(status, attached, st, wait);
+    }
+
+    const tty = !!process.stdout.isTTY && !out.isJsonMode();
+    let last = '';
+    const progress = (s: IBackfillStatus) => {
+        const text = formatBackfillProgress(s);
+        if (out.isJsonMode() || text === last) {
+            return;
+        }
+        last = text;
+        if (tty) {
+            process.stdout.write(`\r${text}\x1b[K`);
+        }
+        else {
+            console.log(text);
+        }
+    };
+    progress(status);
+    while (status.state === 'running') {
+        await sleep(pollInterval());
+        try {
+            status = await api.getJson(BACKFILL_PATH, projectParams(project));
+        }
+        catch (e: any) {
+            if (tty) {
+                process.stdout.write('\n');
+            }
+            return failWithApiError('Failed to get the history analysis status', e);
+        }
+        if (!status) {
+            break;
+        }
+        progress(status);
+    }
+    if (tty) {
+        process.stdout.write('\n');
+    }
+    return finishBackfill(status, attached, st, wait);
+};
+
+const finishBackfill = (status: IBackfillStatus, attached: boolean, st: IStyle, waited: boolean) => {
+    const data = { attached, status };
+    if (!status || status.state === 'none') {
+        // the job state is kept in memory on the API instance that started it
+        return out.fail('CloudBeat reports no history analysis for this project. If one was started, it may run on another API instance - check Test Health in CloudBeat.', 'error', data);
+    }
+    if (status.state === 'failed') {
+        return out.fail(`History analysis failed${status.error ? `: ${status.error}` : '.'}`, 'error', data);
+    }
+    if (status.state === 'done') {
+        const took = status.startedAt && status.finishedAt ? new Date(status.finishedAt).getTime() - new Date(status.startedAt).getTime() : NaN;
+        return out.success(data, `${st.ok('✔')} ${formatBackfillDone(status)}${took >= 0 ? st.dim(` · ${formatMs(took)}`) : ''}`);
+    }
+    return out.success(data, [
+        `${st.ok('✔')} History analysis ${attached ? 'is running' : 'started'} · ${formatBackfillProgress(status).replace(/^Analyzing history · /, '')} so far`,
+        st.dim(waited ? '' : 'It runs in the background. Rerun with --wait to follow it.'),
+    ].filter(Boolean).join('\n'));
 };
 
 // --- downloads --------------------------------------------------------------------------------------
@@ -324,6 +478,11 @@ export const formatFixSummary = (ctx: IFixContext, bundle: IBundleResult, st: IS
     const conf = formatConfidence(item);
     lines.push(`${check} ${label('Classification')}${[st.status(item.status, formatStatus(item.status)), conf !== '—' ? conf : '', item.reason ? `“${item.reason}”` : ''].filter(Boolean).join(' · ')}`);
     lines.push(`${check} ${label('History')}${summarizeHistory(ctx, now).text}`);
+    const optimizations = ctx.optimizations || [];
+    if (optimizations.length) {
+        const saving = totalSavingMs(optimizations);
+        lines.push(`${check} ${label('Optimization')}${optimizations.length} insight${optimizations.length === 1 ? '' : 's'}${saving > 0 ? ` · ~${formatMs(saving)} per run` : ''}`);
+    }
     bundle.warnings.forEach(w => lines.push(`${st.warn('⚠')} ${w}`));
     lines.push('', st.bold(`Wrote ${toDisplayPath(bundle.dir)}/`));
     const width = Math.max(...bundle.files.map(f => f.path.length)) + 2;

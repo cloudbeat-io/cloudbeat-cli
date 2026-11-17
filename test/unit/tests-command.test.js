@@ -5,7 +5,7 @@ const os = require('os');
 const path = require('path');
 const { readSetupProject } = require('../../build/cli-commands/tests');
 const th = require('../../build/lib/testHealth');
-const { fixContext, items } = require('../fixtures/test-health');
+const { fixContext, items, optimizeReport } = require('../fixtures/test-health');
 const { API_KEY, startMockApi } = require('./helpers/mock-api');
 const { runCli } = require('./helpers/run-cli');
 
@@ -61,6 +61,60 @@ describe('tests broken table', () => {
     });
 });
 
+describe('durations and optimizations', () => {
+    it('formats durations', () => {
+        assert.strictEqual(th.formatMs(450), '450 ms');
+        assert.strictEqual(th.formatMs(2485), '2.5 s');
+        assert.strictEqual(th.formatMs(30000), '30 s');
+        assert.strictEqual(th.formatMs(90000), '1.5 min');
+        assert.strictEqual(th.formatMs(null), '—');
+    });
+
+    it('tests broken adds a DURATION column only when durations are known, with a trend arrow from 20%', () => {
+        const broken = items.filter(i => i.status === 'broken');
+        const withDuration = [
+            { ...broken[0], durationP50Ms: 41000, durationTrendPct: 35 },
+            { ...broken[1], durationP50Ms: 8200, durationTrendPct: -22.4 },
+            { ...broken[2], durationP50Ms: 5000, durationTrendPct: 12.5 },
+            { ...broken[3], durationP50Ms: null, durationTrendPct: null },
+        ];
+        const lines = th.formatTestsTable(withDuration, th.createStyle(false), NOW).split('\n');
+        assert.match(lines[0], /^TEST\s+STATUS\s+CONF\s+HANDLING\s+DURATION\s+SINCE$/);
+        assert.match(lines[1], /Quarantined\s+41 s ↑ 35%\s+Nov 12$/);
+        assert.match(lines[2], /8\.2 s ↓ 22%\s+Nov 15$/);
+        assert.match(lines[3], /Verifying \(2\/3\)\s+5 s\s+Nov 9$/);
+        assert.match(lines[4], /Ignored\s+—\s+Aug 30$/);
+        assert.doesNotMatch(th.formatTestsTable(broken, th.createStyle(false), NOW), /DURATION/);
+    });
+
+    it('formats the optimize table and footer', () => {
+        const lines = th.formatOptimizeTable(optimizeReport.items).split('\n');
+        assert.match(lines[0], /^TEST\s+KIND\s+DETAIL\s+CURRENT → SUGGESTED\s+SAVING\/RUN$/);
+        assert.match(lines[1], /^Checkout › Apply promo code\s+Long timeout\s+Timeout too long: locator\.click 30 s → 5 s\s+30 s → 5 s\s+1 min$/);
+        assert.match(lines[2], /Sleep\s+Explicit sleep: page\.waitForTimeout 3 s\s+3 s → wait\s+3 s$/);
+        assert.match(lines[3], /Timeout failures\s+.*\s+30 s\s+20 s$/);
+        assert.match(lines[4], /Slower\s+.*\s+14 s → 10 s\s+1 s$/);
+        assert.match(lines[5], /Slow\s+.*\s+1\.6 min\s+—$/);
+        const savingCol = lines[0].indexOf('SAVING/RUN');
+        lines.slice(1).forEach(l => assert.ok(l.length > savingCol));
+        assert.strictEqual(th.formatOptimizeFooter(optimizeReport), '~1.4 min per run could be saved · 3 tests');
+        // without a server total: long-timeout and timeout-failures of one test count once (the larger)
+        assert.strictEqual(th.totalSavingMs([
+            { caseId: 1, kind: 'long-timeout', savingMsPerRun: 5000 }, { caseId: 1, kind: 'timeout-failures', savingMsPerRun: 8000 },
+            { caseId: 1, kind: 'sleep', savingMsPerRun: 3000 }, { caseId: 2, kind: 'long-timeout', savingMsPerRun: 1000 },
+        ]), 12000);
+    });
+
+    it('formats the evidence and the history analysis progress', () => {
+        assert.strictEqual(th.formatEvidence(optimizeReport.items[0].evidence),
+            'timeout 30 s, p50 1.3 s, p99 2.5 s, max 2.5 s, successful samples 7, timeout failures 2, matched by step, step key 2|locator.click');
+        assert.match(th.formatEvidence(optimizeReport.items[1].evidence), /saving per day 12 s/);
+        assert.strictEqual(th.formatBackfillProgress({ state: 'running', resultsProcessed: 340, resultsTotal: 1200 }), 'Analyzing history · 340/1200 results');
+        assert.strictEqual(th.formatBackfillDone({ state: 'done', resultsProcessed: 1200, days: 60, casesWritten: 311, eventsWritten: 57 }),
+            'History analyzed · 1200 results of the last 60 days · 311 tests · 57 events');
+    });
+});
+
 describe('fix bundle documents', () => {
     const ctx = fixContext();
     const files = [
@@ -86,6 +140,11 @@ describe('fix bundle documents', () => {
         assert.match(md, /\| Nov 17 08:14 \| #1843 \| failed \| TimeoutError:#promo-input \| Timeout 30000ms exceeded \\\| waiting \|/);
         assert.match(md, /- Browser: Chrome 149/);
         assert.match(md, /- `trace\.zip` — trace/);
+        assert.match(md, /## Optimization/);
+        assert.match(md, /- \*\*Long timeout\*\* · step `locator\.click`: 30 s → 5 s, saves ~5\.6 s per run \(7 runs\)/);
+        assert.match(md, /- \*\*Sleep\*\* · step `page\.waitForTimeout`: 3 s → wait, saves ~3 s per run \(12 runs\)/);
+        assert.match(md, /Evidence: timeout 30 s, p50 1\.3 s, p99 2\.5 s/);
+        assert.doesNotMatch(th.buildContextMarkdown({ ...ctx, optimizations: [] }, files, NOW), /Optimization/);
     });
 
     it('PROMPT.md tells the agent what failed, where, how to verify and how to unquarantine', () => {
@@ -103,6 +162,14 @@ describe('fix bundle documents', () => {
         assert.match(md, /cloudbeat-cli tests unquarantine "Checkout › Apply promo code" --project "Web Store Regression" --note "<what changed, one line>"/);
         assert.match(md, /after 3 passes in a row/);
         assert.match(md, /Do not commit or push unless the user asks/);
+        // optimizations are applied in the same fix
+        assert.match(md, /## Optimization\n/);
+        assert.match(md, /To do: replace the explicit sleep with a wait for the element or condition/);
+        assert.match(md, /To do: lower the timeout to the suggested value/);
+        assert.match(md, /As part of the same fix, apply the \*\*Optimization\*\* items above: replace each explicit sleep with a wait .* lower each listed timeout to the suggested value .* Keep what the test checks unchanged/);
+        assert.match(md, /including the optimizations applied and the run time they save/);
+        const plain = th.buildPromptMarkdown({ ...ctx, optimizations: undefined }, { dir: 'x', files, now: NOW });
+        assert.doesNotMatch(plain, /Optimization|optimizations applied/);
     });
 
     it('PROMPT.md skips missing evidence and uses stop-ignoring for ignored tests', () => {
@@ -218,6 +285,66 @@ describe('tests commands against a mocked API', () => {
         const noAgent = await cli(['tests', 'fix', '123', '--agent', 'claude', '--out', 'out'], { env: { PATH: '' } });
         assert.strictEqual(noAgent.code, 1);
         assert.match(noAgent.stderr, /Claude Code \("claude"\) was not found on PATH/);
+    });
+
+    it('tests fix saves the optimizations and lists them in the summary', async () => {
+        const r = await cli(['tests', 'fix', '123', '--out', 'opt']);
+        assert.strictEqual(r.code, 0, r.stdout + r.stderr);
+        assert.match(r.stdout, /✔ Optimization {3}2 insights · ~8\.6 s per run/);
+        const dir = path.join(tmpDir, 'opt', 'checkout-apply-promo-code');
+        assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dir, 'failure.json'), 'utf8')).optimizations.length, 2);
+        assert.match(fs.readFileSync(path.join(dir, 'PROMPT.md'), 'utf8'), /## Optimization/);
+    });
+
+    it('tests optimize prints the insights, --json the report', async () => {
+        const r = await cli(['tests', 'optimize', '--project', 'Web Store Regression']);
+        assert.strictEqual(r.code, 0, r.stdout + r.stderr);
+        assert.deepStrictEqual(lastRequest('/test-health/api/optimize').query, { projectName: 'Web Store Regression', days: '30' });
+        assert.match(r.stdout, /^TEST\s+KIND\s+DETAIL\s+CURRENT → SUGGESTED\s+SAVING\/RUN/);
+        assert.match(r.stdout, /~1\.4 min per run could be saved · 3 tests/);
+
+        const j = await cli(['--json', 'tests', 'optimize', '--days', '14'], { env: { CB_PROJECT: '7' } });
+        assert.deepStrictEqual(lastRequest('/test-health/api/optimize').query, { projectId: '7', days: '14' });
+        assert.strictEqual(j.json.report.items.length, 5);
+        assert.strictEqual(j.json.report.days, 14);
+
+        const bad = await cli(['--json', 'tests', 'optimize', '--days', '365'], { env: { CB_PROJECT: '7' } });
+        assert.strictEqual(bad.json.code, 'invalid_args');
+    });
+
+    it('tests analyze-history starts the analysis and follows its progress', async () => {
+        const fast = { CB_POLL_INTERVAL_MS: '10' };
+        const r = await cli(['tests', 'analyze-history', '--project', 'Web Store Regression', '--wait'], { env: fast });
+        assert.strictEqual(r.code, 0, r.stdout + r.stderr);
+        const post = [...api.state.requests].reverse().find(q => q.path === '/test-health/api/projects/backfill' && q.method === 'POST');
+        assert.deepStrictEqual(post.data, { projectName: 'Web Store Regression', days: 60, reset: true });
+        assert.match(r.stdout, /Analyzing history · 340\/1200 results\nAnalyzing history · 770\/1200 results\nAnalyzing history · 1200\/1200 results\n/);
+        assert.match(r.stdout, /✔ History analyzed · 1200 results of the last 60 days · 311 tests · 57 events · 1\.5 min/);
+
+        // not a terminal: returns right away unless --wait
+        const started = await cli(['--json', 'tests', 'analyze-history', '--project', 'Other', '--days', '30', '--no-reset'], { env: fast });
+        assert.strictEqual(started.code, 0, started.stdout);
+        assert.deepStrictEqual(started.json.status.state, 'running');
+        const post2 = [...api.state.requests].reverse().find(q => q.method === 'POST' && q.path === '/test-health/api/projects/backfill');
+        assert.deepStrictEqual(post2.data, { projectName: 'Other', days: 30, reset: false });
+    });
+
+    it('tests analyze-history attaches to a running analysis, and explains a missing policy and failures', async () => {
+        const fast = { CB_POLL_INTERVAL_MS: '10' };
+        const busy = await cli(['tests', 'analyze-history', '--project', 'Busy', '--wait'], { env: fast });
+        assert.strictEqual(busy.code, 0, busy.stdout + busy.stderr);
+        assert.match(busy.stdout, /already running for this project .* following it/);
+        assert.match(busy.stdout, /✔ History analyzed/);
+
+        const noPolicy = await cli(['--json', 'tests', 'analyze-history', '--project', 'No Policy']);
+        assert.strictEqual(noPolicy.code, 1);
+        assert.strictEqual(noPolicy.json.code, 'no_policy');
+        assert.strictEqual(noPolicy.json.error, 'Assign a failure policy to this project first (Test Health › Policies).');
+
+        const failed = await cli(['--json', 'tests', 'analyze-history', '--project', 'Broken Job', '--wait'], { env: fast });
+        assert.strictEqual(failed.code, 1);
+        assert.strictEqual(failed.json.error, 'History analysis failed: database timeout');
+        assert.strictEqual(failed.json.status.state, 'failed');
     });
 
     it('quarantine, unquarantine, ignore and stop-ignoring post the action', async () => {

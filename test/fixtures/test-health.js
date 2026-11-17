@@ -24,6 +24,47 @@ const items = [
     { ...promoItem, caseId: 128, caseName: 'Payments › 3DS challenge', status: 'environment', confidence: null, source: 'cross-test', handling: 'ignored', statusSince: '2026-11-16T10:00:00' },
 ];
 
+// OptimizeItem / OptimizeReport (SPEC §10a)
+const optimizations = [
+    {
+        caseId: 123, caseName: promoItem.caseName, kind: 'long-timeout',
+        title: 'Timeout too long: locator.click 30 s → 5 s',
+        detail: 'When it succeeds this step takes at most 2.5 s (p99 of 7 runs), but a failure waits 30 s. Lower the timeout to 5 s (2 × p99, at least 2 s).',
+        stepName: 'locator.click', currentMs: 30000, suggestedMs: 5000, savingMsPerRun: 5556, runs: 7,
+        evidence: { timeoutMs: 30000, p50Ms: 1300, p99Ms: 2485, maxMs: 2500, successfulSamples: 7, timeoutFailures: 2, matchedBy: 'step', stepKey: '2|locator.click' },
+    },
+    {
+        caseId: 123, caseName: promoItem.caseName, kind: 'sleep',
+        title: 'Explicit sleep: page.waitForTimeout 3 s',
+        detail: 'Replace the 3 s sleep with a wait for the element or condition.',
+        stepName: 'page.waitForTimeout', currentMs: 3000, suggestedMs: 0, savingMsPerRun: 3000, runs: 12,
+        evidence: { matchedBy: 'name', stepKey: '3|page.waitForTimeout', avgMs: 3000, minMs: 3000, maxMs: 3010, cvPct: 0.1, runsAnalyzed: 12, runsPerDay: 4, savingMsPerDay: 12000 },
+    },
+];
+
+const optimizeReport = {
+    projectId: 7, days: 30, generatedAt: '2026-11-17T10:00:00', tests: 3, totalSavingMsPerRun: 84000,
+    items: [
+        { ...optimizations[0], savingMsPerRun: 60000 },
+        optimizations[1],
+        {
+            caseId: 125, caseName: 'Profile › Upload avatar', kind: 'timeout-failures', title: '3 failures waited the full 30 s timeout',
+            detail: null, stepName: 'locator.setInputFiles', currentMs: 30000, suggestedMs: null, savingMsPerRun: 20000, runs: 9,
+            evidence: { failures: 3, timeoutMs: 30000, wastedMs: 90000, runsPerDay: 2, wastedMsPerDay: 60000, iterationIds: [1, 2, 3] },
+        },
+        {
+            caseId: 126, caseName: 'Reports › Legacy PDF export', kind: 'slower', title: 'Slower than usual: +40%',
+            detail: null, stepName: null, currentMs: 14000, suggestedMs: 10000, savingMsPerRun: 1000, runs: 15,
+            evidence: { recentP50Ms: 14000, baselineP50Ms: 10000, trendPct: 40, recentRuns: 5, baselineRuns: 10, since: '2026-11-10T00:00:00' },
+        },
+        {
+            caseId: 127, caseName: 'Search › Suggestions', kind: 'slow', title: 'Slow test: 12% of the suite time',
+            detail: null, stepName: null, currentMs: 95000, suggestedMs: null, savingMsPerRun: 0, runs: 30,
+            evidence: { p50Ms: 95000, p95Ms: 120000, projectMedianMs: 8000, sharePct: 12, cases: 40 },
+        },
+    ],
+};
+
 const summary = { flaky: 1, broken: 4, environment: 1, quarantined: 2, ignored: 3, verifying: 1, total: 6 };
 
 // URLs are absolute public file URLs, like CloudBeat's /localfiles/ ones; "/files/missing.zip" answers 404
@@ -54,6 +95,7 @@ const fixContext = (base = 'http://files.example') => ({
         status: i < 4 ? 'passed' : 'failed', signature: i < 4 ? null : 'TimeoutError:#promo-input', message: i < 4 ? null : 'Timeout 30000ms exceeded | waiting',
     })),
     environment: { browser: 'Chrome 149', os: 'Linux', device: null, location: 'eu-west' },
+    optimizations,
 });
 
-module.exports = { items, summary, fixContext, promoItem };
+module.exports = { items, summary, fixContext, promoItem, optimizations, optimizeReport };

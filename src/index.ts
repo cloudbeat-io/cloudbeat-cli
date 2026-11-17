@@ -260,7 +260,7 @@ resultsCommands
 // tests commands (Test Health)
 const testsCommands = program
 .command('tests', { isDefault: false })
-.description('Test Health: list broken/flaky tests, prepare a fix for your local AI agent, quarantine/unquarantine/ignore tests');
+.description('Test Health: list broken/flaky tests, prepare a fix for your local AI agent, quarantine/unquarantine/ignore tests, find wasted run time, analyze past runs');
 
 testsCommands
 .command('broken')
@@ -270,7 +270,7 @@ testsCommands
 .option('--flaky', 'include flaky tests')
 .option('--environment', 'include tests failing because of the environment')
 .option('--all', 'include broken, flaky and environment tests')
-.description('list broken tests with their status, confidence, handling (quarantined, verifying...) and since when')
+.description('list broken tests with their status, confidence, handling (quarantined, verifying...), duration and since when')
 .action((opts) => {
     noCommandExecuted = false;
     testsCmd.broken(getAuth(), opts);
@@ -287,6 +287,33 @@ testsCommands
 .action((test, opts) => {
     noCommandExecuted = false;
     testsCmd.fix(getAuth(), test, opts);
+});
+
+testsCommands
+.command('optimize')
+.storeOptionsAsProperties(false)
+.passCommandToAction(false)
+.option('--project <name>', 'CloudBeat project name or id. defaults to CB_PROJECT, or the project recorded in .cloudbeat/setup.md')
+.option('--days <days>', 'days of run history to analyze (max 90). default: 30')
+.description('list run time the tests waste - explicit sleeps, too long timeouts, timeout failures, slow tests - with the time each fix saves per run')
+.action((opts) => {
+    noCommandExecuted = false;
+    testsCmd.optimize(getAuth(), opts);
+});
+
+testsCommands
+.command('analyze-history')
+.storeOptionsAsProperties(false)
+.passCommandToAction(false)
+.option('--project <name>', 'CloudBeat project name or id. defaults to CB_PROJECT, or the project recorded in .cloudbeat/setup.md')
+.option('--days <days>', 'days of past results to replay (max 180). default: 60')
+.option('--no-reset', 'keep the existing Test Health data and the handling set by users (by default it is recomputed from scratch)')
+.option('--wait', 'wait for the analysis to finish, printing its progress (default in a terminal)')
+.option('--no-wait', 'start the analysis and return')
+.description('compute Test Health (statuses, events, optimizations) from the project\'s past results. Requires a failure policy on the project')
+.action((opts) => {
+    noCommandExecuted = false;
+    testsCmd.analyzeHistory(getAuth(), opts);
 });
 
 const ACTION_DESCRIPTIONS: { [action: string]: string } = {

@@ -8,7 +8,7 @@ const testHealth = require('../../fixtures/test-health');
 const API_KEY = 'test-key-0000-1111-2222';
 
 function startMockApi() {
-    const state = { projects: [{ id: 7, name: 'Demo', type: 'Playwright' }], sync: {}, requests: [], nextId: 100 };
+    const state = { projects: [{ id: 7, name: 'Demo', type: 'Playwright' }], sync: {}, requests: [], nextId: 100, backfill: {} };
 
     let apiUrl;
     const server = http.createServer((req, res) => {
@@ -89,6 +89,39 @@ function startMockApi() {
             if (path === '/test-health/api/tests/action' && req.method === 'POST') {
                 const handling = { 'quarantine': 'quarantined', 'unquarantine': 'verifying', 'ignore': 'ignored', 'stop-ignoring': 'verifying' }[data.action];
                 return send(200, { statusCode: 200, data: { ...testHealth.promoItem, handling, verifyPasses: 0 } });
+            }
+            if (path === '/test-health/api/optimize') {
+                return send(200, { statusCode: 200, data: { ...testHealth.optimizeReport, days: parseInt(query.days || '30', 10) } });
+            }
+            /*
+             * History analysis (backfill). Projects: "No Policy" -> 400; "Busy" -> 409 (one is running);
+             * anything else starts one that finishes after two status polls ("Broken Job" fails).
+             */
+            if (path === '/test-health/api/projects/backfill') {
+                const key = data ? data.projectName || data.projectId : query.projectName || query.projectId;
+                const job = state.backfill[key];
+                const status = polls => ({
+                    state: polls >= 2 ? (key === 'Broken Job' ? 'failed' : 'done') : 'running', projectId: 7, days: job ? job.days : 60, reset: job ? job.reset : true,
+                    resultsProcessed: Math.min(1200, 340 + polls * 430), resultsTotal: 1200, resultsSkipped: 0, iterationsProcessed: 24000,
+                    eventsWritten: 57, casesWritten: 311, startedAt: '2026-11-17T10:00:00', finishedAt: polls >= 2 ? '2026-11-17T10:01:30' : null,
+                    error: polls >= 2 && key === 'Broken Job' ? 'database timeout' : null,
+                });
+                if (req.method === 'POST') {
+                    if (key === 'No Policy') {
+                        return send(400, { message: 'The project has no failure policy' });
+                    }
+                    if (key === 'Busy' || (job && job.polls < 2)) {
+                        state.backfill[key] = job || { polls: 0, days: 60, reset: true };
+                        return send(409, { statusCode: 409, data: status(state.backfill[key].polls) });
+                    }
+                    state.backfill[key] = { polls: 0, days: data.days, reset: data.reset };
+                    return send(202, { statusCode: 202, data: status(0) });
+                }
+                if (!job) {
+                    return send(200, { statusCode: 200, data: { state: 'none' } });
+                }
+                job.polls++;
+                return send(200, { statusCode: 200, data: status(job.polls) });
             }
             return send(404, 'not found');
         });
