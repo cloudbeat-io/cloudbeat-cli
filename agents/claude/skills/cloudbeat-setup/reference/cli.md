@@ -29,8 +29,10 @@ With `--wait`, a synchronization that finishes with a failure is still `"ok": tr
 | `cb --json project create --name <n> --type <t> --sync <git\|manual\|none> [...]` | creates a project, returns `projectId` |
 | `cb --json project sync <nameOrId> [--dir <dir>] [--wait]` | without `--dir`: trigger Git synchronization. With `--dir`: pack and upload |
 | `cb --json project status <nameOrId>` | current `sync` status |
-| `cb --json tests broken [--project <name>] [--flaky] [--environment] [--all]` | Test Health: `items[]` (`caseId`, `caseName`, `status` broken\|flaky\|environment, `handling` running\|ignored\|quarantined\|verifying, `reason`, `confidence`, `verifyPasses`, `passesToConfirm`, `lastRuns`), `summary` |
+| `cb --json tests broken [--project <name>] [--flaky] [--environment] [--all]` | Test Health: `items[]` (`caseId`, `caseName`, `status` broken\|flaky\|environment, `handling` running\|ignored\|quarantined\|verifying, `reason`, `confidence`, `verifyPasses`, `passesToConfirm`, `lastRuns`, `durationP50Ms`, `durationTrendPct`), `summary` |
 | `cb --json tests fix <nameOrCaseId> [--project <name>] [--out <dir>]` | writes the fix bundle to `.cloudbeat/fix/<test>/`: `dir`, `prompt` (PROMPT.md), `context` (context.md), `files[]`, `warnings[]` (failed downloads), `item` |
+| `cb --json tests optimize [--project <name>] [--days 30]` | wasted run time: `report.items[]` (`caseName`, `kind` sleep\|long-timeout\|timeout-failures\|slow\|slower, `title`, `detail`, `stepName`, `currentMs`, `suggestedMs`, `savingMsPerRun`, `evidence`), `report.totalSavingMsPerRun`, `report.tests` |
+| `cb --json tests analyze-history [--project <name>] [--days 60] [--no-reset] [--wait]` | recomputes Test Health from past results; `status` (`state` running\|done\|failed, `resultsProcessed`, `resultsTotal`), `attached` (one was already running). Without `--wait` it returns while `running`. `no_policy` -> the project needs a failure policy |
 | `cb --json tests quarantine\|unquarantine\|ignore\|stop-ignoring <nameOrCaseId> [--project <name>] [--note <text>]` | changes how CloudBeat handles the test, returns the updated `item` |
 
 `tests` commands take the project from `--project`, then `CB_PROJECT`, then the "project id / name / type" line of `.cloudbeat/setup.md`; a numeric case id needs no project.

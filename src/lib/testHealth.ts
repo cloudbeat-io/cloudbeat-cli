@@ -1,4 +1,7 @@
 import colors from 'colors';
+import { formatItemDuration, IOptimizeItem, optimizationLines } from './testOptimize';
+
+export * from './testOptimize';
 
 /*
  * Test Health contracts (see the CloudBeat Test Health API) and the pure formatting used by the "tests" commands:
@@ -32,6 +35,9 @@ export interface ITestHealthItem {
     lastRuns?: string[];
     lastResultId?: number | null;
     lastIterationId?: number | null;
+    // p50 duration of the last clean passes, and newer half vs older half of them (null with too few passes)
+    durationP50Ms?: number | null;
+    durationTrendPct?: number | null;
 }
 
 export interface ITestHealthSummary {
@@ -66,6 +72,8 @@ export interface IFixContext {
     baseline?: { resultId?: number | null; date?: string | null } | null;
     history?: { date?: string; resultId?: number; status?: string; signature?: string | null; message?: string | null }[] | null;
     environment?: { browser?: string | null; os?: string | null; device?: string | null; location?: string | null } | null;
+    // the test's optimization insights of the last 30 days
+    optimizations?: IOptimizeItem[] | null;
 }
 
 // a file written into the fix bundle, relative to the bundle folder
@@ -193,6 +201,7 @@ export const quoteArg = (s: string) => `"${s.replace(/(["\\$`])/g, '\\$1')}"`;
 
 export const formatTestsTable = (items: ITestHealthItem[], style: IStyle = createStyle(false), now = new Date(), maxNameWidth = 60) => {
     const hasConfidence = items.some(i => i.confidence !== null && i.confidence !== undefined);
+    const hasDuration = items.some(i => i.durationP50Ms !== null && i.durationP50Ms !== undefined);
     const rows = items.map(item => ({
         item,
         cells: [
@@ -200,10 +209,11 @@ export const formatTestsTable = (items: ITestHealthItem[], style: IStyle = creat
             formatStatus(item.status),
             formatConfidence(item),
             formatHandling(item),
+            ...(hasDuration ? [formatItemDuration(item)] : []),
             formatDay(item.statusSince, now),
         ],
     }));
-    const headers = ['TEST', 'STATUS', hasConfidence ? 'CONF' : 'SOURCE', 'HANDLING', 'SINCE'];
+    const headers = ['TEST', 'STATUS', hasConfidence ? 'CONF' : 'SOURCE', 'HANDLING', ...(hasDuration ? ['DURATION'] : []), 'SINCE'];
     const widths = headers.map((h, i) => Math.max(h.length, ...rows.map(r => r.cells[i].length)));
     const gap = '  ';
     const line = (cells: string[]) => cells.map((c, i) => (i === cells.length - 1 ? c : c.padEnd(widths[i]))).join(gap);
@@ -420,6 +430,11 @@ export const buildContextMarkdown = (ctx: IFixContext, files: IBundleFile[], now
         lines.push('## Baseline (last pass)', '', `- ${formatDayTime(ctx.baseline.date, now)}${ctx.baseline.resultId ? ` · result #${ctx.baseline.resultId}` : ''}`, '');
     }
 
+    if (ctx.optimizations?.length) {
+        lines.push('## Optimization', '', 'Run time this test wastes, computed by CloudBeat from its run history (last 30 days). It does not affect the test\'s status.', '');
+        lines.push(...optimizationLines(ctx.optimizations, false), '');
+    }
+
     const env = ctx.environment;
     if (env && Object.values(env).some(Boolean)) {
         lines.push('## Environment', '');
@@ -496,6 +511,14 @@ export const buildPromptMarkdown = (ctx: IFixContext, { dir, files, now = new Da
         lines.push('Paths come from the CloudBeat agent that ran the test, so the folder prefix may differ from this repository - match them by the trailing part.', '');
     }
 
+    const optimizations = ctx.optimizations || [];
+    const actionable = optimizations.filter(o => o.kind === 'sleep' || o.kind === 'long-timeout' || (o.kind === 'timeout-failures' && o.suggestedMs));
+    if (optimizations.length) {
+        lines.push('## Optimization', '');
+        lines.push('CloudBeat also found run time this test wastes (from its run history, last 30 days):', '');
+        lines.push(...optimizationLines(optimizations, true), '');
+    }
+
     lines.push(`## Files in \`${dir}/\``, '');
     files.filter(f => f.path !== 'PROMPT.md').forEach(f => lines.push(`- \`${f.path}\` — ${f.description}`));
     lines.push('');
@@ -517,13 +540,19 @@ export const buildPromptMarkdown = (ctx: IFixContext, { dir, files, now = new Da
         step('`logs/network.har` has the network traffic of the failing run - check failed or slow requests around the failed step.');
     }
     step('Find the root cause, then make the **minimal** change to the **test code** (locator, wait, test data, outdated expectation) so it matches how the application behaves now. Do not change application code. Do not hide the failure: no blanket retries, fixed sleeps, skipping the test, or assertions weakened until they always pass.');
+    if (actionable.length) {
+        step('As part of the same fix, apply the **Optimization** items above: replace each explicit sleep with a wait for the element or condition it stands in for (e.g. Playwright `await expect(locator).toBeVisible()`, `page.waitForResponse(...)`, Selenium `WebDriverWait`), and lower each listed timeout to the suggested value - the evidence shows successful runs finish well below it. Keep what the test checks unchanged; if a sleep or timeout turns out to be needed (the evidence does not cover a case you can see in the code), keep it and tell the user why.');
+    }
     step('If the evidence shows a real product defect - the application is wrong, not the test - **stop**: do not change the test. Explain the evidence to the user, and suggest marking the failure as a defect in CloudBeat.');
     step(`Run the test locally with the project's usual command, filtered to this test (e.g. Playwright: \`npx playwright test <file> -g "${leaf}"\`; pytest: \`pytest <file> -k "<name>"\`; Maven: \`mvn test -Dtest=<Class>#<method>\`).${item.status === 'flaky' ? ' As it is flaky, run it several times (e.g. Playwright `--repeat-each 5`).' : ''} Repeat until it passes.`);
+    const summarize = actionable.length
+        ? 'summarize the change for the user, including the optimizations applied and the run time they save'
+        : 'summarize the change for the user';
     if (action) {
-        step(`When it passes, summarize the change for the user and run:\n\n   \`\`\`\n   cloudbeat-cli tests ${action} ${testRef(item)} --note "<what changed, one line>"\n   \`\`\`\n\n   CloudBeat then runs the test in suites again, and confirms the fix after ${item.passesToConfirm || 3} passes in a row (until then its failures do not fail the run). Use \`npx --no -- cloudbeat-cli\` if the CLI is installed in the project only.`);
+        step(`When it passes, ${summarize}, then run:\n\n   \`\`\`\n   cloudbeat-cli tests ${action} ${testRef(item)} --note "<what changed, one line>"\n   \`\`\`\n\n   CloudBeat then runs the test in suites again, and confirms the fix after ${item.passesToConfirm || 3} passes in a row (until then its failures do not fail the run). Use \`npx --no -- cloudbeat-cli\` if the CLI is installed in the project only.`);
     }
     else {
-        step('When it passes, summarize the change for the user. The test already runs in suites, so nothing has to be changed in CloudBeat.');
+        step(`When it passes, ${summarize}. The test already runs in suites, so nothing has to be changed in CloudBeat.`);
     }
     step('Do not commit or push unless the user asks. Remind them that CloudBeat runs the committed code: Git-synchronized projects need a push, upload projects a `cloudbeat-cli project sync`.');
     lines.push('');
