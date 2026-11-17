@@ -157,26 +157,15 @@ export const broken = async (auth: IAuth, opts: ITestsBrokenOptions) => {
 
 // --- downloads --------------------------------------------------------------------------------------
 
-const origin = (u: string) => {
-    try {
-        return new URL(u).origin;
-    }
-    catch {
-        return '';
-    }
-};
-
 /*
- * Downloads a file of the fix context. The API key is sent (as a header) only to the CloudBeat API itself:
- * redirects are followed manually, so the key never reaches another host such as a storage service.
+ * Downloads a file of the fix context. Attachment and screenshot URLs are public file URLs (CloudBeat's /localfiles/),
+ * so no credentials are sent - neither to them nor to any host they redirect to.
  */
 export const download = async (auth: IAuth, url: string, dest: string) => {
-    const apiOrigin = origin(auth.apiBaseUrl);
     let current = new URL(url, auth.apiBaseUrl.endsWith('/') ? auth.apiBaseUrl : `${auth.apiBaseUrl}/`).toString();
     for (let i = 0; i <= MAX_REDIRECTS; i++) {
         const response = await axios.get(current, {
             responseType: 'arraybuffer',
-            headers: origin(current) === apiOrigin ? { 'X-Api-Key': auth.apiKey } : {},
             maxRedirects: 0,
             timeout: DOWNLOAD_TIMEOUT,
             validateStatus: () => true,
