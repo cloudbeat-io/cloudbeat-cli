@@ -22,6 +22,7 @@ const items = [
     { ...promoItem, caseId: 126, caseName: 'Reports › Legacy PDF export', confidence: null, source: 'manual', handling: 'ignored', statusSince: '2026-08-30T10:00:00' },
     { ...promoItem, caseId: 127, caseName: 'Search › Suggestions', status: 'flaky', confidence: null, source: 'history', handling: 'ignored', statusSince: '2026-11-10T10:00:00' },
     { ...promoItem, caseId: 128, caseName: 'Payments › 3DS challenge', status: 'environment', confidence: null, source: 'cross-test', handling: 'ignored', statusSince: '2026-11-16T10:00:00' },
+    { ...promoItem, caseId: 129, caseName: 'Cart › Remove item', status: 'regressed', confidence: 95, source: 'ai', handling: 'running', handlingSetBy: null, statusSince: '2026-11-17T07:30:00', reason: 'Item stays in the cart after Remove (expected 0 items, got 1)' },
 ];
 
 // OptimizeItem / OptimizeReport (SPEC §10a)
