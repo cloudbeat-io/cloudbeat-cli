@@ -94,7 +94,11 @@ Reads Xray test cases **through CloudBeat**: the CloudBeat server uses the accou
 * `--raw` (account admins) adds Xray's unprocessed responses, to diagnose a wrong conversion.
 * `xray user set <jira user>` stores your Jira user in CloudBeat, for later features that act on your behalf. It is verified when the Jira user's email matches your CloudBeat email; otherwise an account admin approves it.
 
-Tag a scenario generated from an Xray test with `@xray=<KEY>`: CloudBeat then reports its results to the same Xray test.
+Tag a scenario generated from an Xray test with `@xray=<KEY>`: CloudBeat then reports its results to the same Xray test. Other forms of the tag:
+
+* `@xray:case=<KEY>` or `@xray:test=<KEY>`: the same as `@xray=<KEY>`.
+* `@TEST_<KEY>`: the tag Xray writes when it exports Cucumber features, so exported features link without edits.
+* `@xray:plan=<KEY>`: add the Test Execution to this Test Plan. `@xray:exec=<KEY>`: report into this existing Test Execution instead of creating one. Put these on the `Feature:` line to cover every scenario; a run whose scenarios name different plans or executions uses none of them. For keys that change every cycle, prefer the run variables `XRAY-PLAN` and `XRAY-EXEC`.
 
 ### Helpers
 * `cloudbeat-cli git-info [dir]` - detects the Git repository URL, branch, and conditions which would prevent CloudBeat from seeing the latest code (unpushed commits, missing upstream, uncommitted changes).
