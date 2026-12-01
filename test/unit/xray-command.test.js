@@ -18,7 +18,7 @@ const issue = (base) => ({
         testType: 'manual', testTypeName: 'Manual', gherkin: null, scenarioType: null, unstructured: null,
         steps: [
             { index: 1, action: 'Log in as ${user}', data: null, expected: 'Home page', calledFrom: null, attachments: [] },
-            { index: 2, action: 'Open the cart', data: 'item: mug', expected: 'Cart shows 1 item', calledFrom: 'SHOP-77', attachments: [
+            { index: 2, action: 'Open the cart', data: 'item: mug\nsize: 340 g', expected: 'Cart shows 1 item', calledFrom: 'SHOP-77', attachments: [
                 { id: '501', fileName: 'cart.png', mimeType: 'image/png', size: 7, url: `${base}xray/api/issues/SHOP-123/attachments/501?projectId=7` },
                 { id: '502', fileName: '../../evil:name.png', mimeType: 'image/png', size: 4, url: 'xray/api/issues/SHOP-123/attachments/502?projectId=7' },
                 { id: '503', fileName: 'gone.png', mimeType: 'image/png', size: 1, url: 'xray/api/issues/SHOP-123/attachments/503?projectId=7' },
@@ -193,7 +193,7 @@ describe('xray commands', () => {
         assert.strictEqual(issueRequest.query.raw, 'true');
         assert.ok(fs.existsSync(path.join(tmpDir, 'shots', '2-cart.png')));
         assert.match(r.stdout, /^SHOP-123: Apply a promo code/);
-        assert.match(r.stdout, /2\. Open the cart {3}\[from SHOP-77\]\n {3}Data: item: mug\n {3}Expected: Cart shows 1 item\n {3}Attachment: shots[/\\]2-cart\.png/);
+        assert.match(r.stdout, /2\. Open the cart {3}\[from SHOP-77\]\n {3}Data: item: mug\n {9}size: 340 g\n {3}Expected: Cart shows 1 item\n {3}Attachment: shots[/\\]2-cart\.png/);
         assert.match(r.stdout, /Precondition SHOP-90: Customer exists/);
         assert.match(r.stdout, /user: alice \| bob/);
     });

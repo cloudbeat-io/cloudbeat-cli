@@ -155,6 +155,9 @@ export const attachmentFileName = (stepIndex: number, fileName: string | undefin
     return `${stepIndex}-${base}`;
 };
 
+// continuation lines line up under the first line's text: "   Data: a\n         b"
+const hang = (prefix: string, text: string) => prefix + String(text).split('\n').join(`\n${' '.repeat(prefix.length)}`);
+
 export const formatTest = (issue: any) => {
     const lines: string[] = [];
     const xrayTest = issue.test || {};
@@ -175,12 +178,12 @@ export const formatTest = (issue: any) => {
     if (xrayTest.steps?.length) {
         lines.push('');
         for (const step of xrayTest.steps) {
-            lines.push(`${step.index}. ${step.action || ''}${step.calledFrom ? `   [from ${step.calledFrom}]` : ''}`);
+            lines.push(hang(`${step.index}. `, `${step.action || ''}${step.calledFrom ? `   [from ${step.calledFrom}]` : ''}`));
             if (step.data) {
-                lines.push(`   Data: ${step.data}`);
+                lines.push(hang('   Data: ', step.data));
             }
             if (step.expected) {
-                lines.push(`   Expected: ${step.expected}`);
+                lines.push(hang('   Expected: ', step.expected));
             }
             for (const a of step.attachments || []) {
                 lines.push(`   Attachment: ${a.path || `${a.fileName} (not downloaded)`}`);
