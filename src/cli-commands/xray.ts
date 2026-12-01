@@ -1,0 +1,284 @@
+import fs from 'fs';
+import path from 'path';
+import { ResultApi } from '@cloudbeat/client/v1';
+import { IAuth } from '../lib/config';
+import * as out from '../lib/output';
+import { IProjectRef, PROJECT_REQUIRED, projectParams, resolveProject } from '../lib/projectRef';
+
+/*
+ * Xray test cases through CloudBeat: the CloudBeat server reads Xray with the account's Xray integration, so only
+ * CloudBeat has to be reachable and no Xray credentials are needed on this machine.
+ * Every call names a CloudBeat project; the user needs access to it, and the Jira project of the key must be mapped
+ * to it by an account admin (Xray integration screen).
+ */
+
+const STATUS_PATH = 'xray/api/status';
+const ISSUES_PATH = 'xray/api/issues';
+const USER_PATH = 'xray/api/user';
+const NEEDS_NEWER_SERVER = 'this command needs a CloudBeat version with Xray test import';
+
+// what to tell the user for each error code of the server (features/xray-import/SPEC.md §3)
+const HINTS: { [code: string]: string } = {
+    xray_not_configured: 'An account admin can set up the Xray integration in CloudBeat under Settings › Integrations › Xray.',
+    xray_project_not_mapped: 'An account admin can map Jira projects to this CloudBeat project on the Xray integration screen.',
+    xray_project_not_allowed: 'Use a CloudBeat project mapped to that Jira project (--project), or ask an account admin to add it.',
+    xray_project_not_readable: 'CloudBeat\'s Xray integration user cannot see that Jira project; ask your Jira admin to grant it access.',
+    xray_auth_failed: 'An account admin should check the Xray credentials in CloudBeat (Settings › Integrations › Xray).',
+    xray_unreachable: 'The CloudBeat server could not reach Xray; an admin can check the Xray base URL and the network between them.',
+};
+
+// gives access to the API client's HTTP instance, which carries the API key (as a header) and the base URL
+class XrayClient extends ResultApi {
+    get(urlPath: string, params: Record<string, string | number | boolean | undefined> = {}): Promise<any> {
+        return this.instance.get(withQuery(urlPath, params));
+    }
+
+    put(urlPath: string, body: object): Promise<any> {
+        return this.instance.put(urlPath, body);
+    }
+
+    delete(urlPath: string): Promise<any> {
+        return this.instance.delete(urlPath);
+    }
+
+    async download(urlPath: string): Promise<Buffer> {
+        // the client's response interceptor returns the body itself
+        const data: unknown = await this.instance.get(urlPath, { responseType: 'arraybuffer', timeout: 120 * 1000 });
+        return Buffer.from(data as ArrayBuffer);
+    }
+}
+
+const withQuery = (urlPath: string, params: Record<string, string | number | boolean | undefined>) => {
+    const query = Object.entries(params)
+        .filter(([, value]) => value !== undefined && value !== '' && value !== false)
+        .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`)
+        .join('&');
+    return query ? `${urlPath}?${query}` : urlPath;
+};
+
+const client = (auth: IAuth) => new XrayClient(auth.apiKey, auth.apiBaseUrl);
+
+// the server answers { error: <code>, message }; proxies and older servers answer plain text
+export const failWithApiError = (what: string, e: any): never => {
+    const body = e?.response?.data;
+    const parsed = typeof body === 'string' ? tryParse(body) : body instanceof ArrayBuffer || Buffer.isBuffer(body) ? tryParse(Buffer.from(body).toString('utf8')) : body;
+    const code: string | undefined = typeof parsed?.error === 'string' ? parsed.error : undefined;
+    const message: string = typeof parsed?.message === 'string' ? parsed.message : typeof body === 'string' && body.length < 500 ? body : '';
+    if (code) {
+        const hint = HINTS[code];
+        return out.fail(`${what}: ${message}${hint ? `\n${hint}` : ''}`, code, hint ? { hint } : {});
+    }
+    if (out.httpStatus(e) === 404) {
+        return out.fail(`${what}: not found (${NEEDS_NEWER_SERVER})`, 'not_supported');
+    }
+    return out.fail(`${what}: ${out.errorMessage(e)}${message ? ` - ${message}` : ''}`, out.apiErrorCode(e));
+};
+
+const tryParse = (text: string) => {
+    try {
+        return JSON.parse(text);
+    }
+    catch {
+        return undefined;
+    }
+};
+
+const requireProject = (flag?: string): IProjectRef => resolveProject(flag) || out.fail(PROJECT_REQUIRED, 'invalid_args');
+
+// --- xray whoami ------------------------------------------------------------------------------------
+
+export interface IXrayCheck { name: string; ok: boolean; code?: string; detail?: string }
+
+export const formatStatus = (status: any) => {
+    const lines: string[] = [];
+    lines.push(`CloudBeat project: ${status.project?.name} (#${status.project?.id})`);
+    if (status.flavour) {
+        lines.push(`Xray: ${status.flavour === 'cloud' ? 'Cloud' : 'Server/Data Center'}${status.jiraHost ? `, Jira ${status.jiraHost}` : ''}`);
+    }
+    if (status.projectKeys?.length) {
+        lines.push(`Readable Jira projects: ${status.projectKeys.join(', ')}`);
+    }
+    lines.push('');
+    for (const check of (status.checks || []) as IXrayCheck[]) {
+        lines.push(`${check.ok ? '✔' : '✖'} ${check.name}${check.detail ? `: ${check.detail}` : ''}`);
+    }
+    const user = status.user;
+    lines.push('', user
+        ? `Your Jira user: ${user.jiraUser}${user.displayName ? ` (${user.displayName})` : ''} - ${user.status}`
+        : 'Your Jira user: not set (cloudbeat-cli xray user set <jira user>)');
+    return lines.join('\n');
+};
+
+export const whoami = async (auth: IAuth, opts: { project?: string }) => {
+    const project = requireProject(opts.project);
+    let status: any;
+    try {
+        status = await client(auth).get(STATUS_PATH, projectParams(project));
+    }
+    catch (e) {
+        return failWithApiError('Failed to check the Xray connection', e);
+    }
+    const failed = ((status?.checks || []) as IXrayCheck[]).find(c => !c.ok);
+    if (failed) {
+        const hint = failed.code ? HINTS[failed.code] : undefined;
+        return out.fail(`${formatStatus(status)}${hint ? `\n\n${hint}` : ''}`, failed.code || 'error', { status, ...(hint ? { hint } : {}) });
+    }
+    const { ok: _ok, ...data } = status;
+    return out.success(data, formatStatus(status));
+};
+
+// --- xray test --------------------------------------------------------------------------------------
+
+export interface IXrayTestOptions {
+    project?: string;
+    attachmentsDir?: string;
+    raw?: boolean;
+}
+
+export const DEFAULT_ATTACHMENTS_DIR = 'test-results/xray';
+
+// a file name that is safe on every OS and unique within the test: "<step>-<name>"
+export const attachmentFileName = (stepIndex: number, fileName: string | undefined, id: string) => {
+    const base = Array.from(fileName || id || 'attachment')
+        .map(c => (c.charCodeAt(0) < 32 ? '_' : c))
+        .join('')
+        .replace(/[/\\?%*:|"<>]/g, '_')
+        .replace(/^\.+/, '_')
+        .substring(0, 120);
+    return `${stepIndex}-${base}`;
+};
+
+export const formatTest = (issue: any) => {
+    const lines: string[] = [];
+    const xrayTest = issue.test || {};
+    lines.push(`${issue.key}: ${issue.summary || ''}`);
+    lines.push(`Type: ${xrayTest.testTypeName || xrayTest.testType || '?'}${issue.status ? ` · Status: ${issue.status}` : ''}${issue.labels?.length ? ` · Labels: ${issue.labels.join(', ')}` : ''}`);
+    if (issue.url) {
+        lines.push(issue.url);
+    }
+    if (issue.description) {
+        lines.push('', issue.description);
+    }
+    for (const pre of xrayTest.preconditions || []) {
+        lines.push('', `Precondition ${pre.key}${pre.summary ? `: ${pre.summary}` : ''}`);
+        if (pre.definition) {
+            lines.push(pre.definition.split('\n').map((l: string) => `  ${l}`).join('\n'));
+        }
+    }
+    if (xrayTest.steps?.length) {
+        lines.push('');
+        for (const step of xrayTest.steps) {
+            lines.push(`${step.index}. ${step.action || ''}${step.calledFrom ? `   [from ${step.calledFrom}]` : ''}`);
+            if (step.data) {
+                lines.push(`   Data: ${step.data}`);
+            }
+            if (step.expected) {
+                lines.push(`   Expected: ${step.expected}`);
+            }
+            for (const a of step.attachments || []) {
+                lines.push(`   Attachment: ${a.path || `${a.fileName} (not downloaded)`}`);
+            }
+        }
+    }
+    if (xrayTest.gherkin) {
+        lines.push('', xrayTest.gherkin);
+    }
+    if (xrayTest.unstructured) {
+        lines.push('', `Definition: ${xrayTest.unstructured}`);
+    }
+    if (xrayTest.parameters?.length) {
+        lines.push('', 'Parameters:');
+        for (const p of xrayTest.parameters) {
+            lines.push(`  ${p.name}: ${p.values?.length ? p.values.join(' | ') : '(no values)'}`);
+        }
+    }
+    for (const w of issue.warnings || []) {
+        lines.push(`Warning: ${w}`);
+    }
+    return lines.join('\n');
+};
+
+export const test = async (auth: IAuth, key: string, opts: IXrayTestOptions) => {
+    if (!key || !key.trim()) {
+        return out.fail('Give the Xray test key, e.g. cloudbeat-cli xray test SHOP-123', 'invalid_args');
+    }
+    const project = requireProject(opts.project);
+    const api = client(auth);
+    let issue: any;
+    try {
+        issue = await api.get(`${ISSUES_PATH}/${encodeURIComponent(key.trim())}`, { ...projectParams(project), raw: opts.raw });
+    }
+    catch (e) {
+        return failWithApiError(`Failed to get ${key} from Xray`, e);
+    }
+    if (issue?.kind !== 'test') {
+        return out.fail(`${issue?.key || key} is not an Xray test (it is a ${issue?.issueType || issue?.kind || 'different issue type'}).`, 'not_a_test',
+            { key: issue?.key, kind: issue?.kind, issueType: issue?.issueType });
+    }
+
+    // attachments are downloaded through CloudBeat; each one's url is replaced with its local path
+    const dir = opts.attachmentsDir || path.join(DEFAULT_ATTACHMENTS_DIR, issue.key);
+    const warnings: string[] = issue.warnings || (issue.warnings = []);
+    for (const step of issue.test?.steps || []) {
+        for (const attachment of step.attachments || []) {
+            const url = attachment.url;
+            delete attachment.url;
+            attachment.path = null;
+            if (!url) {
+                continue;
+            }
+            try {
+                const content = await api.download(url);
+                fs.mkdirSync(dir, { recursive: true });
+                const file = path.join(dir, attachmentFileName(step.index, attachment.fileName, attachment.id));
+                fs.writeFileSync(file, content);
+                attachment.path = path.relative(process.cwd(), path.resolve(file)) || file;
+            }
+            catch (e: any) {
+                const body = e?.response?.data;
+                const parsed = body && (Buffer.isBuffer(body) || body instanceof ArrayBuffer) ? tryParse(Buffer.from(body).toString('utf8')) : undefined;
+                warnings.push(`Step ${step.index}: attachment "${attachment.fileName}" was not downloaded: ${parsed?.message || out.errorMessage(e)}`);
+            }
+        }
+    }
+    return out.success(issue, formatTest(issue));
+};
+
+// --- xray user --------------------------------------------------------------------------------------
+
+const formatUser = (user: any) => user
+    ? `Your Jira user: ${user.jiraUser}${user.displayName ? ` (${user.displayName})` : ''} - ${user.status}${user.note ? `\n${user.note}` : ''}`
+    : 'Your Jira user is not set. Set it with: cloudbeat-cli xray user set <jira user>';
+
+export const userSet = async (auth: IAuth, jiraUser: string) => {
+    if (!jiraUser || !jiraUser.trim()) {
+        return out.fail('Give your Jira user name (or email on Jira Cloud): cloudbeat-cli xray user set <jira user>', 'invalid_args');
+    }
+    try {
+        const data = await client(auth).put(USER_PATH, { jiraUser: jiraUser.trim() });
+        return out.success({ user: data?.user ?? null }, formatUser(data?.user));
+    }
+    catch (e) {
+        return failWithApiError('Failed to set your Jira user', e);
+    }
+};
+
+export const userShow = async (auth: IAuth) => {
+    try {
+        const data = await client(auth).get(USER_PATH);
+        return out.success({ user: data?.user ?? null }, formatUser(data?.user));
+    }
+    catch (e) {
+        return failWithApiError('Failed to get your Jira user', e);
+    }
+};
+
+export const userClear = async (auth: IAuth) => {
+    try {
+        await client(auth).delete(USER_PATH);
+        return out.success({ user: null }, 'Your Jira user was cleared.');
+    }
+    catch (e) {
+        return failWithApiError('Failed to clear your Jira user', e);
+    }
+};

@@ -38,7 +38,7 @@ If the server uses a certificate issued by your company's own certificate author
 * `cloudbeat-cli logout` - removes the stored credentials.
 
 ### JSON output
-`login`, `logout`, `whoami`, `git-info`, `pack`, `project` and `tests` commands support the global `--json` option. A single JSON document with `"ok": true|false` is printed to stdout, which makes the commands suitable for scripts and AI agents. Failures carry a `code`: `not_logged_in`, `invalid_api_key`, `connection_failed` (the API URL could not be reached - DNS, port, firewall/proxy or TLS certificate), `no_api_key`, `invalid_args`, `not_found`, `agent_not_found`, `no_policy` (`tests analyze-history` on a project without a failure policy) or `error`. `whoami` and `login` failures also include the `apiBaseUrl` that was used.
+`login`, `logout`, `whoami`, `git-info`, `pack`, `project`, `tests` and `xray` commands support the global `--json` option. A single JSON document with `"ok": true|false` is printed to stdout, which makes the commands suitable for scripts and AI agents. Failures carry a `code`: `not_logged_in`, `invalid_api_key`, `connection_failed` (the API URL could not be reached - DNS, port, firewall/proxy or TLS certificate), `no_api_key`, `invalid_args`, `not_found`, `agent_not_found`, `no_policy` (`tests analyze-history` on a project without a failure policy) or `error`. `whoami` and `login` failures also include the `apiBaseUrl` that was used.
 
 ### Manage projects
 ```console
@@ -79,6 +79,22 @@ cloudbeat-cli tests analyze-history [--project <name>] [--days 60] [--no-reset] 
 * `start ... --include-quarantined` runs quarantined tests as well.
 
 With the Claude Code wizard installed (`init --agent claude`), `/cloudbeat-fix` does all of it: picks a broken test, downloads its context, fixes and verifies the test, and unquarantines it.
+### Xray test cases
+```console
+cloudbeat-cli xray whoami [--project <name>]
+cloudbeat-cli xray test <KEY> [--project <name>] [--attachments-dir <dir>] [--raw]
+cloudbeat-cli xray user set <jira user> | show | clear
+```
+
+Reads Xray test cases **through CloudBeat**: the CloudBeat server uses the account's Xray integration (Xray Cloud or Xray Server/Data Center), so only CloudBeat has to be reachable and no Xray or Jira credentials are needed on this machine.
+
+* Every command names a CloudBeat project (`--project`, `CB_PROJECT`, or the project recorded by the setup wizard in `.cloudbeat/setup.md`). You need access to it, and an account admin maps the Jira projects it may read on the Xray integration screen.
+* `xray whoami` checks step by step: integration, project mapping, Xray credentials, each mapped Jira project. On failure the `code` says which step failed (`xray_not_configured`, `xray_project_not_mapped`, `xray_auth_failed`, `xray_project_not_readable`, `xray_unreachable`) and `hint` says what to ask for.
+* `xray test <KEY>` prints the test: summary, description, steps (action, data, expected result, `calledFrom` for steps of called tests), Gherkin, preconditions, and `parameters` (dataset values on Xray Cloud; on Server/DC the `${name}` placeholders without values). Step attachments (screenshots) are downloaded to `test-results/xray/<KEY>` (or `--attachments-dir`), and each attachment's `path` points to its file. Other errors: `not_a_test`, `not_found`, `xray_project_not_allowed`, `xray_error`.
+* `--raw` (account admins) adds Xray's unprocessed responses, to diagnose a wrong conversion.
+* `xray user set <jira user>` stores your Jira user in CloudBeat, for later features that act on your behalf. It is verified when the Jira user's email matches your CloudBeat email; otherwise an account admin approves it.
+
+Tag a scenario generated from an Xray test with `@xray=<KEY>`: CloudBeat then reports its results to the same Xray test.
 
 ### Helpers
 * `cloudbeat-cli git-info [dir]` - detects the Git repository URL, branch, and conditions which would prevent CloudBeat from seeing the latest code (unpushed commits, missing upstream, uncommitted changes).

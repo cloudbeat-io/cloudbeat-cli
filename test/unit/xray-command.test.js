@@ -1,0 +1,238 @@
+const fs = require('fs');
+const http = require('http');
+const assert = require('node:assert');
+const { describe, it, before, after } = require('node:test');
+const os = require('os');
+const path = require('path');
+const { runCli } = require('./helpers/run-cli');
+
+const API_KEY = 'xray-key-0000';
+
+// what the CloudBeat server returns for GET xray/api/issues/SHOP-123 (features/xray-import/SPEC.md §6)
+const issue = (base) => ({
+    key: 'SHOP-123', kind: 'test', issueType: 'Test', summary: 'Apply a promo code',
+    description: 'Checks coupons.', descriptionFormat: 'text', labels: ['checkout'], status: 'Ready',
+    url: 'https://shop.atlassian.net/browse/SHOP-123',
+    project: { key: 'SHOP', cloudbeatProjectId: 7 },
+    test: {
+        testType: 'manual', testTypeName: 'Manual', gherkin: null, scenarioType: null, unstructured: null,
+        steps: [
+            { index: 1, action: 'Log in as ${user}', data: null, expected: 'Home page', calledFrom: null, attachments: [] },
+            { index: 2, action: 'Open the cart', data: 'item: mug', expected: 'Cart shows 1 item', calledFrom: 'SHOP-77', attachments: [
+                { id: '501', fileName: 'cart.png', mimeType: 'image/png', size: 7, url: `${base}xray/api/issues/SHOP-123/attachments/501?projectId=7` },
+                { id: '502', fileName: '../../evil:name.png', mimeType: 'image/png', size: 4, url: 'xray/api/issues/SHOP-123/attachments/502?projectId=7' },
+                { id: '503', fileName: 'gone.png', mimeType: 'image/png', size: 1, url: 'xray/api/issues/SHOP-123/attachments/503?projectId=7' },
+                { id: '504', fileName: 'in-jira.png', mimeType: 'image/png', size: null, url: null },
+            ] },
+        ],
+        preconditions: [{ key: 'SHOP-90', summary: 'Customer exists', type: 'manual', definition: 'A customer account exists' }],
+        parameters: [{ name: 'user', values: ['alice', 'bob'] }],
+    },
+    warnings: ['Xray: something minor'],
+});
+
+function startMockCloudBeat() {
+    const state = { requests: [], user: null };
+    const server = http.createServer((req, res) => {
+        const chunks = [];
+        req.on('data', c => chunks.push(c));
+        req.on('end', () => {
+            const url = new URL(req.url, 'http://localhost');
+            url.searchParams.delete('rnd'); // the API client's cache buster
+            const body = Buffer.concat(chunks).toString('utf8');
+            state.requests.push({ method: req.method, path: url.pathname, query: Object.fromEntries(url.searchParams), body: body ? JSON.parse(body) : undefined });
+            const send = (code, payload, type = 'application/json') => {
+                res.writeHead(code, { 'Content-Type': type });
+                res.end(typeof payload === 'string' || Buffer.isBuffer(payload) ? payload : JSON.stringify(payload));
+            };
+            if (req.headers['x-api-key'] !== API_KEY) {
+                return send(401, 'Invalid apiKey', 'text/plain');
+            }
+            // like the server, keys are case-insensitive
+            const p = url.pathname.replace(/\/issues\/([^/]+)/, (_, key) => `/issues/${key.toUpperCase()}`);
+            const project = url.searchParams.get('projectName') || url.searchParams.get('projectId');
+            if (p === '/xray/api/status') {
+                if (project === 'Unmapped') {
+                    return send(200, { ok: false, configured: true, flavour: 'server', project: { id: 8, name: 'Unmapped' }, projectKeys: [],
+                        checks: [{ name: 'integration', ok: true, detail: 'Xray Server/Data Center' },
+                            { name: 'project mapping', ok: false, code: 'xray_project_not_mapped', detail: 'CloudBeat project "Unmapped" has no Jira projects mapped.' }],
+                        user: null });
+                }
+                return send(200, { ok: true, configured: true, flavour: 'server', jiraHost: 'jira.example.com', project: { id: 7, name: 'Web Store' }, projectKeys: ['SHOP'],
+                    checks: [{ name: 'integration', ok: true }, { name: 'project mapping', ok: true }, { name: 'credentials', ok: true, detail: 'accepted' }, { name: 'project SHOP', ok: true }],
+                    user: state.user });
+            }
+            if (p === '/xray/api/issues/SHOP-123') {
+                const result = issue('');
+                if (url.searchParams.get('raw') === 'true') {
+                    result.raw = { calls: [{ method: 'GET', url: 'https://jira.example.com/rest/api/2/issue/SHOP-123', status: 200 }] };
+                }
+                return send(200, result);
+            }
+            if (p === '/xray/api/issues/SHOP-7') {
+                return send(200, { key: 'SHOP-7', kind: 'other', issueType: 'Story', summary: 'A story', test: null, warnings: [] });
+            }
+            if (p === '/xray/api/issues/HR-1') {
+                return send(403, { error: 'xray_project_not_allowed', message: 'CloudBeat project "Web Store" may read Jira project SHOP, not HR.' });
+            }
+            if (p === '/xray/api/issues/SHOP-123/attachments/501') {
+                return send(200, Buffer.from('PNGDATA'), 'image/png');
+            }
+            if (p === '/xray/api/issues/SHOP-123/attachments/502') {
+                return send(200, Buffer.from('EVIL'), 'image/png');
+            }
+            if (p === '/xray/api/issues/SHOP-123/attachments/503') {
+                return send(404, { error: 'not_found', message: 'Xray no longer has attachment "gone.png".' });
+            }
+            if (p === '/xray/api/user' && req.method === 'PUT') {
+                state.user = { jiraUser: JSON.parse(body).jiraUser, displayName: 'Jane', status: 'pending', verifiedBy: null, note: 'Waiting for an account admin to approve it.' };
+                return send(200, { user: state.user });
+            }
+            if (p === '/xray/api/user' && req.method === 'GET') {
+                return send(200, { user: state.user });
+            }
+            if (p === '/xray/api/user' && req.method === 'DELETE') {
+                state.user = null;
+                res.writeHead(204);
+                return res.end();
+            }
+            return send(404, 'not found', 'text/plain');
+        });
+    });
+    return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve({
+        url: `http://127.0.0.1:${server.address().port}`,
+        state,
+        close: () => new Promise(done => server.close(done)),
+    })));
+}
+
+describe('xray commands', () => {
+    let api;
+    let tmpDir;
+    let env;
+
+    const cli = (args, opts = {}) => runCli(args, { cwd: tmpDir, ...opts, env: { ...env, ...(opts.env || {}) } });
+    const lastRequest = (pathStart) => [...api.state.requests].reverse().find(r => r.path.startsWith(pathStart));
+
+    before(async () => {
+        api = await startMockCloudBeat();
+        tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cb-cli-xray-'));
+        env = { CB_CONFIG_DIR: path.join(tmpDir, 'config'), CB_API_KEY: API_KEY, CB_API_URL: api.url, CB_PROJECT: '' };
+    });
+
+    after(async () => {
+        await api.close();
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+    });
+
+    it('needs a CloudBeat project', async () => {
+        const r = await cli(['--json', 'xray', 'test', 'SHOP-123']);
+        assert.strictEqual(r.code, 1);
+        assert.strictEqual(r.json.code, 'invalid_args');
+        assert.match(r.json.error, /--project/);
+    });
+
+    it('takes the project from .cloudbeat/setup.md', async () => {
+        const dir = path.join(tmpDir, 'with-setup', 'sub');
+        fs.mkdirSync(path.join(tmpDir, 'with-setup', '.cloudbeat'), { recursive: true });
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(tmpDir, 'with-setup', '.cloudbeat', 'setup.md'), '# Setup\n- project id / name / type: 7 / Web Store / Playwright\n');
+        const r = await cli(['--json', 'xray', 'whoami'], { cwd: dir });
+        assert.strictEqual(r.code, 0, r.stdout + r.stderr);
+        assert.deepStrictEqual(lastRequest('/xray/api/status').query, { projectName: 'Web Store' });
+    });
+
+    it('whoami reports every check, and fails with the code of the first failed one', async () => {
+        const ok = await cli(['--json', 'xray', 'whoami', '--project', '7']);
+        assert.strictEqual(ok.code, 0, ok.stdout + ok.stderr);
+        assert.strictEqual(ok.json.ok, true);
+        assert.deepStrictEqual(ok.json.projectKeys, ['SHOP']);
+        assert.deepStrictEqual(lastRequest('/xray/api/status').query, { projectId: '7' });
+
+        const human = await cli(['xray', 'whoami', '--project', 'Web Store']);
+        assert.match(human.stdout, /✔ credentials: accepted/);
+        assert.match(human.stdout, /Your Jira user: not set/);
+
+        const unmapped = await cli(['--json', 'xray', 'whoami', '--project', 'Unmapped']);
+        assert.strictEqual(unmapped.code, 1);
+        assert.strictEqual(unmapped.json.code, 'xray_project_not_mapped');
+        assert.match(unmapped.json.hint, /account admin can map Jira projects/);
+        assert.strictEqual(unmapped.json.status.checks.length, 2);
+    });
+
+    it('test downloads attachments through CloudBeat and replaces their url with a local path', async () => {
+        const r = await cli(['--json', 'xray', 'test', 'SHOP-123', '--project', 'Web Store']);
+        assert.strictEqual(r.code, 0, r.stdout + r.stderr);
+        assert.strictEqual(r.json.ok, true);
+        assert.strictEqual(r.json.key, 'SHOP-123');
+        assert.strictEqual(r.json.test.steps[1].calledFrom, 'SHOP-77');
+        assert.deepStrictEqual(r.json.test.parameters, [{ name: 'user', values: ['alice', 'bob'] }]);
+        assert.ok(!('raw' in r.json));
+
+        const [cart, evil, gone, inJira] = r.json.test.steps[1].attachments;
+        assert.strictEqual(cart.path, path.join('test-results', 'xray', 'SHOP-123', '2-cart.png'));
+        assert.strictEqual(fs.readFileSync(path.join(tmpDir, cart.path), 'utf8'), 'PNGDATA');
+        assert.ok(!('url' in cart));
+        // a hostile file name cannot leave the attachments folder
+        assert.strictEqual(path.dirname(evil.path), path.join('test-results', 'xray', 'SHOP-123'));
+        assert.strictEqual(fs.readFileSync(path.join(tmpDir, evil.path), 'utf8'), 'EVIL');
+        assert.strictEqual(gone.path, null);
+        assert.strictEqual(inJira.path, null);
+        assert.ok(r.json.warnings.some(w => /gone\.png" was not downloaded: Xray no longer has attachment/.test(w)), r.json.warnings.join('\n'));
+        assert.ok(r.json.warnings.includes('Xray: something minor'));
+    });
+
+    it('test --attachments-dir, --raw and the human output', async () => {
+        const r = await cli(['xray', 'test', 'shop-123', '--project', 'Web Store', '--attachments-dir', 'shots', '--raw']);
+        assert.strictEqual(r.code, 0, r.stdout + r.stderr);
+        const issueRequest = [...api.state.requests].reverse().find(q => /^\/xray\/api\/issues\/[^/]+$/i.test(q.path));
+        assert.strictEqual(issueRequest.query.raw, 'true');
+        assert.ok(fs.existsSync(path.join(tmpDir, 'shots', '2-cart.png')));
+        assert.match(r.stdout, /^SHOP-123: Apply a promo code/);
+        assert.match(r.stdout, /2\. Open the cart {3}\[from SHOP-77\]\n {3}Data: item: mug\n {3}Expected: Cart shows 1 item\n {3}Attachment: shots[/\\]2-cart\.png/);
+        assert.match(r.stdout, /Precondition SHOP-90: Customer exists/);
+        assert.match(r.stdout, /user: alice \| bob/);
+    });
+
+    it('test fails with not_a_test for other issue types', async () => {
+        const r = await cli(['--json', 'xray', 'test', 'SHOP-7', '--project', 'Web Store']);
+        assert.strictEqual(r.code, 1);
+        assert.strictEqual(r.json.code, 'not_a_test');
+        assert.strictEqual(r.json.issueType, 'Story');
+    });
+
+    it('test passes the server error code through, with a hint', async () => {
+        const r = await cli(['--json', 'xray', 'test', 'HR-1', '--project', 'Web Store']);
+        assert.strictEqual(r.code, 1);
+        assert.strictEqual(r.json.code, 'xray_project_not_allowed');
+        assert.match(r.json.error, /may read Jira project SHOP, not HR/);
+        assert.match(r.json.hint, /--project/);
+    });
+
+    it('reports an older server without Xray import', async () => {
+        const r = await cli(['--json', 'xray', 'test', 'OLD-1', '--project', 'Web Store']);
+        assert.strictEqual(r.code, 1);
+        assert.strictEqual(r.json.code, 'not_supported');
+    });
+
+    it('user set, show and clear', async () => {
+        const set = await cli(['--json', 'xray', 'user', 'set', ' jane ']);
+        assert.strictEqual(set.code, 0, set.stdout + set.stderr);
+        assert.deepStrictEqual(lastRequest('/xray/api/user').body, { jiraUser: 'jane' });
+        assert.strictEqual(set.json.user.status, 'pending');
+
+        const show = await cli(['xray', 'user', 'show']);
+        assert.match(show.stdout, /Your Jira user: jane \(Jane\) - pending\nWaiting for an account admin/);
+
+        const clear = await cli(['--json', 'xray', 'user', 'clear']);
+        assert.strictEqual(clear.json.user, null);
+        const cleared = await cli(['--json', 'xray', 'user', 'show']);
+        assert.strictEqual(cleared.json.user, null);
+    });
+
+    it('an invalid API key is reported as such', async () => {
+        const r = await cli(['--json', 'xray', 'user', 'show'], { env: { CB_API_KEY: 'wrong' } });
+        assert.strictEqual(r.code, 1);
+        assert.strictEqual(r.json.code, 'invalid_api_key');
+    });
+});
