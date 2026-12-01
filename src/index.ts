@@ -260,7 +260,7 @@ resultsCommands
 // tests commands (Test Health)
 const testsCommands = program
 .command('tests', { isDefault: false })
-.description('Test Health: list broken/flaky tests, prepare a fix for your local AI agent, quarantine/unquarantine/ignore tests, find wasted run time, analyze past runs');
+.description('Test Health: list broken/regressed/flaky tests, prepare a fix for your local AI agent, quarantine/unquarantine/ignore tests, find wasted run time, analyze past runs');
 
 testsCommands
 .command('broken')
@@ -270,7 +270,7 @@ testsCommands
 .option('--flaky', 'include flaky tests')
 .option('--environment', 'include tests failing because of the environment')
 .option('--all', 'include broken, flaky and environment tests')
-.description('list broken tests with their status, confidence, handling (quarantined, verifying...), duration and since when')
+.description('list broken and regressed tests with their status, confidence, handling (quarantined, verifying...), duration and since when')
 .action((opts) => {
     noCommandExecuted = false;
     testsCmd.broken(getAuth(), opts);

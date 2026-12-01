@@ -50,7 +50,7 @@ describe('tests broken table', () => {
 
     it('prints hints for the statuses not shown', () => {
         assert.strictEqual(th.formatTestsFooter(broken, ['broken']), '4 broken tests · add --flaky for flaky ones, --json for machine-readable output');
-        assert.strictEqual(th.formatTestsFooter(items, ['broken', 'flaky', 'environment']), '6 tests (4 broken, 1 flaky, 1 environment) · --json for machine-readable output');
+        assert.strictEqual(th.formatTestsFooter(items, ['broken', 'regressed', 'flaky', 'environment']), '7 tests (4 broken, 1 regressed, 1 flaky, 1 environment) · --json for machine-readable output');
     });
 
     it('respects NO_COLOR, non-TTY output and --json', () => {
@@ -182,6 +182,13 @@ describe('fix bundle documents', () => {
         assert.doesNotMatch(running, /tests unquarantine/);
     });
 
+    it('tells the agent that a regressed test points to the application, not the test', () => {
+        const regressed = { ...ctx, item: { ...ctx.item, status: 'regressed', handling: 'running' } };
+        const md = th.buildPromptMarkdown(regressed, { dir: 'out/x', files: [], now: NOW });
+        assert.match(md, /flagged this test as \*\*Regressed\*\*/);
+        assert.match(md, /the application most likely changed or broke, not the test\. Do not change what the test checks to make it pass/);
+    });
+
     it('describes the new handling after an action', () => {
         assert.strictEqual(th.formatActionResult('unquarantine', { ...ctx.item, handling: 'verifying', passesToConfirm: 3 }),
             'Unquarantined → Verifying. Runs in suites again; failures won’t fail the run until it passes 3 times in a row.');
@@ -232,21 +239,21 @@ describe('tests commands against a mocked API', () => {
         assert.match(r.json.error, /--project/);
     });
 
-    it('tests broken lists broken tests, --all adds flaky and environment ones', async () => {
+    it('tests broken lists broken and regressed tests, --all adds flaky and environment ones', async () => {
         const r = await cli(['--json', 'tests', 'broken', '--project', 'Web Store Regression']);
         assert.strictEqual(r.code, 0, r.stdout + r.stderr);
-        assert.deepStrictEqual(lastRequest('/test-health/api/tests').query, { projectName: 'Web Store Regression', status: 'broken' });
+        assert.deepStrictEqual(lastRequest('/test-health/api/tests').query, { projectName: 'Web Store Regression', status: 'broken,regressed' });
         assert.strictEqual(r.json.ok, true);
-        assert.strictEqual(r.json.items.length, 4);
+        assert.deepStrictEqual(r.json.items.map(i => i.status), ['broken', 'broken', 'broken', 'broken', 'regressed']);
 
         const all = await cli(['--json', 'tests', 'broken', '--all'], { env: { CB_PROJECT: '7' } });
-        assert.deepStrictEqual(lastRequest('/test-health/api/tests').query, { projectId: '7', status: 'broken,flaky,environment' });
-        assert.deepStrictEqual(all.json.items.map(i => i.status), ['broken', 'broken', 'broken', 'broken', 'flaky', 'environment']);
+        assert.deepStrictEqual(lastRequest('/test-health/api/tests').query, { projectId: '7', status: 'broken,regressed,flaky,environment' });
+        assert.deepStrictEqual(all.json.items.map(i => i.status), ['broken', 'broken', 'broken', 'broken', 'regressed', 'flaky', 'environment']);
 
         const human = await cli(['tests', 'broken', '--project', 'Web Store Regression', '--flaky']);
         assert.match(human.stdout, /^TEST\s+STATUS/);
         assert.match(human.stdout, /Search › Suggestions\s+Flaky/);
-        assert.match(human.stdout, /5 tests \(4 broken, 1 flaky\) · add --environment for environment ones/);
+        assert.match(human.stdout, /6 tests \(4 broken, 1 regressed, 1 flaky\) · add --environment for environment ones/);
         assert.ok(!human.stdout.includes(String.fromCharCode(27)), 'no colours when not a terminal');
     });
 

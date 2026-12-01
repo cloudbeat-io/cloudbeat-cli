@@ -131,14 +131,15 @@ export interface ITestsBrokenOptions {
     all?: boolean;
 }
 
-const STATUS_ORDER: TestHealthStatus[] = ['broken', 'flaky', 'environment'];
+// broken and regressed are listed by default; flaky and environment on request
+const STATUS_ORDER: TestHealthStatus[] = ['broken', 'regressed', 'flaky', 'environment'];
 
 export const broken = async (auth: IAuth, opts: ITestsBrokenOptions) => {
     const project = resolveProject(opts.project);
     if (!project) {
         return out.fail(PROJECT_REQUIRED, 'invalid_args');
     }
-    const statuses = STATUS_ORDER.filter(s => s === 'broken' || opts.all || (s === 'flaky' && opts.flaky) || (s === 'environment' && opts.environment));
+    const statuses = STATUS_ORDER.filter(s => s === 'broken' || s === 'regressed' || opts.all || (s === 'flaky' && opts.flaky) || (s === 'environment' && opts.environment));
     try {
         const data = await client(auth).getJson(TESTS_PATH, { ...projectParams(project), status: statuses.join(',') });
         const all: ITestHealthItem[] = (Array.isArray(data) ? data : data?.items) || [];
