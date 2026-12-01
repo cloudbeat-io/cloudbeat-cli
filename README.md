@@ -12,12 +12,24 @@ The setup wizard (see below) uses the project's CLI first, then a global one, an
 
 ## Usage
 
-### AI assisted project setup
-The CLI ships a setup wizard for AI coding agents (currently Claude Code). Run the following in the root of your test automation project:
+### AI agent skills and project setup
+The CLI ships skills for AI coding agents. Run the following in the root of your test automation project:
 ```console
-npx @cloudbeat/cli init --agent claude
+npx @cloudbeat/cli init                          # Claude Code (default)
+npx @cloudbeat/cli init --agent claude,copilot,kiro
 ```
-It installs the `/cloudbeat`, `/cloudbeat-kit`, `/cloudbeat-sync` and `/cloudbeat-fix` commands and the `cloudbeat-setup` skill into `.claude/`. Open Claude Code in the same directory and run `/cloudbeat`: the wizard detects your test framework, installs and configures the matching CloudBeat Kit, creates a project in CloudBeat, and delivers your code using Git integration or file upload. Files you modified locally are not overwritten, unless `--force` is specified.
+
+| Skill | What it does |
+|---|---|
+| `cb-generate` | Generates an automated test in your project's framework and conventions, from a Playwright codegen recording, a flow described in chat, an **Xray test case** (read through CloudBeat) or you clicking through the app; then runs it. Framework guides: Playwright + Cucumber (more to come); other frameworks follow the project's own conventions. |
+| `cb-run-manual` | Runs a manual test case (Xray, file, Jira, pasted text) step by step in a visible browser, asks when something is unclear, and writes a Markdown/HTML/JUnit report. |
+| `cb-run` | Runs automated tests locally or on CloudBeat and explains run results and failures. |
+
+The skills drive the browser with [playwright-cli](https://www.npmjs.com/package/@playwright/cli) (`npm i -D @playwright/cli`; it needs Node.js). Skills go into `.claude/skills/`, `.github/skills/` (GitHub Copilot) or `.kiro/skills/` (Kiro).
+
+For Claude Code, `init` also installs the setup wizard: the `/cloudbeat`, `/cloudbeat-kit`, `/cloudbeat-sync` and `/cloudbeat-fix` commands and the `cloudbeat-setup` skill. Open Claude Code in the same directory and run `/cloudbeat`: the wizard detects your test framework, installs and configures the matching CloudBeat Kit, creates a project in CloudBeat, and delivers your code using Git integration or file upload.
+
+Files you modified locally are not overwritten, unless `--force` is specified; run `init` again after updating the CLI to get the new versions.
 
 ### Authentication
 Instead of passing `--apiKey` and `--apiBaseUrl` to each command, the credentials can be stored once:
