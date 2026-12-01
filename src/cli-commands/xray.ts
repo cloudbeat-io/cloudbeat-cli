@@ -29,16 +29,16 @@ const HINTS: { [code: string]: string } = {
 
 // gives access to the API client's HTTP instance, which carries the API key (as a header) and the base URL
 class XrayClient extends ResultApi {
-    get(urlPath: string, params: Record<string, string | number | boolean | undefined> = {}): Promise<any> {
-        return this.instance.get(withQuery(urlPath, params));
+    async get(urlPath: string, params: Record<string, string | number | boolean | undefined> = {}): Promise<any> {
+        return unwrap(await this.instance.get(withQuery(urlPath, params)));
     }
 
-    put(urlPath: string, body: object): Promise<any> {
-        return this.instance.put(urlPath, body);
+    async put(urlPath: string, body: object): Promise<any> {
+        return unwrap(await this.instance.put(urlPath, body));
     }
 
-    delete(urlPath: string): Promise<any> {
-        return this.instance.delete(urlPath);
+    async delete(urlPath: string): Promise<any> {
+        return unwrap(await this.instance.delete(urlPath));
     }
 
     async download(urlPath: string): Promise<Buffer> {
@@ -47,6 +47,10 @@ class XrayClient extends ResultApi {
         return Buffer.from(data as ArrayBuffer);
     }
 }
+
+// the Admin API wraps JSON answers: { statusCode, data } on success, { statusCode, errorMessage } on failure
+export const unwrap = (body: any) =>
+    body && typeof body === 'object' && !Array.isArray(body) && 'statusCode' in body && 'data' in body ? body.data : body;
 
 const withQuery = (urlPath: string, params: Record<string, string | number | boolean | undefined>) => {
     const query = Object.entries(params)
@@ -61,9 +65,12 @@ const client = (auth: IAuth) => new XrayClient(auth.apiKey, auth.apiBaseUrl);
 // the server answers { error: <code>, message }; proxies and older servers answer plain text
 export const failWithApiError = (what: string, e: any): never => {
     const body = e?.response?.data;
-    const parsed = typeof body === 'string' ? tryParse(body) : body instanceof ArrayBuffer || Buffer.isBuffer(body) ? tryParse(Buffer.from(body).toString('utf8')) : body;
+    const raw = typeof body === 'string' ? tryParse(body) : body instanceof ArrayBuffer || Buffer.isBuffer(body) ? tryParse(Buffer.from(body).toString('utf8')) : body;
+    const parsed = raw && typeof raw.errorMessage === 'object' && raw.errorMessage ? raw.errorMessage : raw;
     const code: string | undefined = typeof parsed?.error === 'string' ? parsed.error : undefined;
-    const message: string = typeof parsed?.message === 'string' ? parsed.message : typeof body === 'string' && body.length < 500 ? body : '';
+    const message: string = typeof parsed?.message === 'string' ? parsed.message
+        : typeof raw?.errorMessage === 'string' ? raw.errorMessage
+            : typeof body === 'string' && body.length < 500 ? body : '';
     if (code) {
         const hint = HINTS[code];
         return out.fail(`${what}: ${message}${hint ? `\n${hint}` : ''}`, code, hint ? { hint } : {});
@@ -237,7 +244,8 @@ export const test = async (auth: IAuth, key: string, opts: IXrayTestOptions) => 
             catch (e: any) {
                 const body = e?.response?.data;
                 const parsed = body && (Buffer.isBuffer(body) || body instanceof ArrayBuffer) ? tryParse(Buffer.from(body).toString('utf8')) : undefined;
-                warnings.push(`Step ${step.index}: attachment "${attachment.fileName}" was not downloaded: ${parsed?.message || out.errorMessage(e)}`);
+                const reason = parsed?.errorMessage?.message || parsed?.message || out.errorMessage(e);
+                warnings.push(`Step ${step.index}: attachment "${attachment.fileName}" was not downloaded: ${reason}`);
             }
         }
     }

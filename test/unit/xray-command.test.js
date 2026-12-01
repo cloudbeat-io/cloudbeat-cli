@@ -41,9 +41,13 @@ function startMockCloudBeat() {
             url.searchParams.delete('rnd'); // the API client's cache buster
             const body = Buffer.concat(chunks).toString('utf8');
             state.requests.push({ method: req.method, path: url.pathname, query: Object.fromEntries(url.searchParams), body: body ? JSON.parse(body) : undefined });
+            // like the Admin API: JSON answers in an envelope, files and plain text as they are
             const send = (code, payload, type = 'application/json') => {
                 res.writeHead(code, { 'Content-Type': type });
-                res.end(typeof payload === 'string' || Buffer.isBuffer(payload) ? payload : JSON.stringify(payload));
+                if (typeof payload === 'string' || Buffer.isBuffer(payload)) {
+                    return res.end(payload);
+                }
+                return res.end(JSON.stringify(code < 400 ? { statusCode: code, data: payload } : { statusCode: code, errorMessage: payload }));
             };
             if (req.headers['x-api-key'] !== API_KEY) {
                 return send(401, 'Invalid apiKey', 'text/plain');
