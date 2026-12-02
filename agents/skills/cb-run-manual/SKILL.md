@@ -1,7 +1,7 @@
 ---
 name: cb-run-manual
 description: Execute a manual test case step by step in a live, visible browser for a QA tester - from an Xray test (fetched through CloudBeat), a file (txt, md, docx, pdf, xlsx/csv), a Jira issue, or text pasted in chat. Asks the tester for missing test data or for help locating UI elements, shows progress after every step, and writes a Markdown/HTML/JUnit result report. Use when the user asks to run, execute or walk through a manual test case or test steps in the browser. Writes no test code (that is cb-generate).
-allowed-tools: Bash(playwright-cli:*) Bash(npx playwright-cli:*) Bash(npx cloudbeat-cli --json xray:*) Bash(node .claude/skills/cb-run-manual/scripts/report.mjs:*) Bash(textutil:*) Bash(pdftotext:*)
+allowed-tools: Bash(playwright-cli:*) Bash(npx playwright-cli:*) Bash(npx --no-install playwright-cli:*) Bash(npx cloudbeat-cli --json xray:*) Bash(node .claude/skills/cb-run-manual/scripts/report.mjs:*) Bash(textutil:*) Bash(pdftotext:*)
 ---
 
 # Run a manual test case in the browser
@@ -18,9 +18,9 @@ Where this file says "ask a multiple-choice question", use your agent's question
 
 ## 0. Preflight
 
-`npx playwright-cli --version`. When it's missing: `npm i -D @playwright/cli` in a Node project, otherwise
-`npm i -g @playwright/cli` (ask before installing). `npx playwright-cli install-browser` when it reports no
-browser.
+`npx --no-install playwright-cli --version` (a plain `npx playwright-cli` may fetch an unrelated package of that
+name). When it's missing: `npm i -D @playwright/cli` in a Node project, otherwise `npm i -g @playwright/cli` (ask
+before installing). If `open` fails because no browser is installed, `npx playwright-cli install-browser`.
 
 ## 1. Ask where the test case is
 
@@ -164,3 +164,5 @@ the project's code in CloudBeat.
 
 - `npx playwright-cli list` must show no `manual` session left open (unless the tester asked to keep it).
 - Leave `test-results/<run>/` in place: it is the evidence. Don't commit it.
+- playwright-cli keeps snapshots and logs in `.playwright-cli/` in the project: delete it, or suggest adding it to
+  the ignore file.

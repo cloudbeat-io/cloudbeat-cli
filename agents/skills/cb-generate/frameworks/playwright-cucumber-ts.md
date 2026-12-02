@@ -40,6 +40,9 @@ values.
 
 ## Page objects
 
+The defaults below are for a project without its own page object style; when it has one (e.g. several classes in
+one file), follow it for what you add.
+
 ```ts
 import { Locator, Page } from 'playwright';
 import { baseUrl } from '../support/config';
@@ -108,15 +111,20 @@ Then('the catalog shows {int} products', async function (this: CbWorld, count: n
   between steps, store it on the World.
 - `expect` from `playwright/test` (or `@playwright/test`, whichever the project uses).
 - No `waitForTimeout`, no `networkidle`.
-- If you touch an existing step that still uses raw locators, move them into the page object.
+- If you touch an existing step that still uses raw locators, move them into the page object. When a new step
+  repeats what an existing one does, move the shared part into a page object method both call, and run the
+  existing scenarios that use the changed step.
 
 ## Verify
 
 ```bash
 npx tsc --noEmit                                   # type-checks steps and page objects
 grep -nE "this\.page\.(locator|getBy)" steps/      # must print nothing for the steps you wrote
-npx cucumber-js features/<area>/<file>.feature --name "<scenario name>"
+npx cucumber-js features/<area>/<file>.feature --name "^<scenario name>$"
 ```
+
+`--name` is a regular expression matched anywhere in the name: anchor it with `^…$` and escape regex characters
+(`(`, `)`, `?`, `.`, `+`, `*`, `[`) in the name, or a longer name containing it runs too.
 
 Use the project's own scripts when it has them (e.g. `npm test -- --name "<scenario>"`). Check
 `support/world.ts` for how to run headed or headless.
