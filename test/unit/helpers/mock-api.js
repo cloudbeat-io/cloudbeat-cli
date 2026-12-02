@@ -87,7 +87,7 @@ function startMockApi() {
                 return known ? send(200, { statusCode: 200, data: testHealth.fixContext(apiUrl) }) : send(404, { message: 'Test not found' });
             }
             if (path === '/test-health/api/tests/action' && req.method === 'POST') {
-                const handling = { 'quarantine': 'quarantined', 'unquarantine': 'verifying', 'ignore': 'ignored', 'stop-ignoring': 'verifying' }[data.action];
+                const handling = { 'quarantine': 'quarantined', 'unquarantine': 'verifying', 'ignore': 'ignored', 'stop-ignoring': 'running' }[data.action];
                 return send(200, { statusCode: 200, data: { ...testHealth.promoItem, handling, verifyPasses: 0 } });
             }
             if (path === '/test-health/api/optimize') {
