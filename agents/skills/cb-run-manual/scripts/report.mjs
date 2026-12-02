@@ -2,6 +2,9 @@
 // Progress + report helper for the cb-run-manual skill.
 //
 //   node report.mjs progress <runDir>   print a one-line progress bar from <runDir>/results.json
+//   node report.mjs step <runDir> <n> key=value...
+//                                       update step <n> in results.json (e.g. status=passed actual="..."
+//                                       screenshot=screenshots/step-01.png durationMs=1200), then print progress
 //   node report.mjs build <runDir>      write report.md, report.html and junit.xml into <runDir>
 //
 // results.json shape (written and updated by the agent during the run):
@@ -18,12 +21,33 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const [cmd, runDir] = process.argv.slice(2);
+const [cmd, runDir, ...rest] = process.argv.slice(2);
 if (!cmd || !runDir) {
-    console.error('usage: report.mjs <progress|build> <runDir>');
+    console.error('usage: report.mjs <progress|step|build> <runDir>');
     process.exit(2);
 }
-const run = JSON.parse(fs.readFileSync(path.join(runDir, 'results.json'), 'utf8'));
+const resultsFile = path.join(runDir, 'results.json');
+const run = JSON.parse(fs.readFileSync(resultsFile, 'utf8'));
+
+if (cmd === 'step') {
+    const [n, ...pairs] = rest;
+    const step = (run.steps ?? []).find(s => String(s.n) === String(n));
+    if (!step) {
+        console.error(`no step ${n} in ${resultsFile}`);
+        process.exit(2);
+    }
+    for (const pair of pairs) {
+        const eq = pair.indexOf('=');
+        if (eq < 1) {
+            console.error(`expected key=value, got: ${pair}`);
+            process.exit(2);
+        }
+        const key = pair.slice(0, eq);
+        const value = pair.slice(eq + 1);
+        step[key] = key === 'durationMs' ? Number(value) : value;
+    }
+    fs.writeFileSync(resultsFile, JSON.stringify(run, null, 2) + '\n');
+}
 const steps = run.steps ?? [];
 const done = steps.filter(s => !['pending', 'running'].includes(s.status));
 const count = st => steps.filter(s => s.status === st).length;
@@ -37,7 +61,7 @@ function verdict() {
     return 'PASSED';
 }
 
-if (cmd === 'progress') {
+if (cmd === 'progress' || cmd === 'step') {
     const width = 20;
     const filled = Math.round((pct / 100) * width);
     const current = steps.find(s => s.status === 'running') ?? steps.find(s => s.status === 'pending');

@@ -47,6 +47,10 @@ Where this file says "ask the user a multiple-choice question", use your agent's
    it doesn't and `CB_PROJECT` isn't set, ask which CloudBeat project before the first `xray` call
    (`npx cloudbeat-cli --json project list`) and pass `--project "<name>"` to every `xray` command. Suggest the
    setup wizard (`/cloudbeat` in Claude Code) or `CB_PROJECT` so the choice is remembered next time.
+   `project list` shows each project's `type`: when it doesn't match the framework of the test you're writing
+   (e.g. a `CucumberJs` project for an Oxygen test), reading the Xray test still works, but CloudBeat can't run
+   the new test in that project. Say so, and that running it on CloudBeat needs a project of the right type
+   connected to the same Jira project (an admin sets that in CloudBeat's Xray settings).
 
 ## 1. Study the project first
 
@@ -230,10 +234,11 @@ weaken an assertion to make a test pass.
 
 ## 7. Clean up
 
-Delete the recording file once converted, make sure no browser sessions are left running
-(`npx playwright-cli list`; Oxygen: `oxygen session list`), and delete Xray attachments downloaded to `test-results/xray/<KEY>/`. playwright-cli
-keeps snapshots and console logs in `.playwright-cli/` in the project: delete it, or suggest adding it to the
-ignore file.
+Delete the recording file once converted, make sure no browser sessions of yours are left running
+(`npx playwright-cli list`; Oxygen: `oxygen session list`, and close only your own session ids), and delete
+Xray attachments downloaded to `test-results/xray/<KEY>/`. playwright-cli keeps snapshots and console logs in
+`.playwright-cli/` in the project, Oxygen sessions page sources and screenshots in `.cb-attachments/`: delete
+them, or suggest adding them to the ignore file.
 
 ## 8. Next steps to offer
 
