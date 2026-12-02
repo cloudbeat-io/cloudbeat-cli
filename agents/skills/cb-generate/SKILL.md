@@ -24,7 +24,15 @@ Where this file says "ask the user a multiple-choice question", use your agent's
    | `@cucumber/cucumber` and `playwright` (or `@playwright/test`) in `package.json` | `frameworks/playwright-cucumber-ts.md` |
    | `oxygen.conf.js`, `oxygen-cli` in `package.json`, or scripts using `web.init()` / `// oxygen-tags:` | `frameworks/oxygen.md` |
 
-   `.cloudbeat/setup.md` (written by the CloudBeat setup wizard) also records the stack. When no guide matches,
+   `.cloudbeat/setup.md` (written by the CloudBeat setup wizard) also records the stack.
+
+   **No test project yet** (an empty folder, or no test framework set up): ask a multiple-choice question,
+   "Which framework should the tests use?" · `Playwright + Cucumber (TypeScript)` (Gherkin scenarios, page
+   objects, step definitions) · `Oxygen` (JavaScript scripts with Oxygen's own CLI and recorder). Then follow
+   that guide's **New project** section before going on. Other frameworks have no guide yet: say so if the user
+   asks for one.
+
+   When no guide matches an existing project,
    tell the user this framework has no guide yet, and continue with sections 1-8 alone: section 1 (study the
    project) then supplies everything a guide would. **Where a guide says it replaces a section below, follow the
    guide for that part.**

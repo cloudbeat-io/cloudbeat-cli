@@ -21,6 +21,12 @@ modules (`web.init()`, `web.open(...)`, `po.<page>.<element>`, a `// oxygen-tags
    for anything about Oxygen itself.
 3. `oxygen help` lists every command; `oxygen web <command> --help` shows one command's arguments.
 
+## New project
+
+`oxygen init .` scaffolds the layout (`oxygen.conf.js`, cases, page objects, suites), then `oxygen skills install`
+for the agent guidance (`oxygen-setup` explains the layout). Needs Node.js 22.12+ and `npm i -g oxygen-cli` (or as
+a dev dependency). To run it on CloudBeat, connect it with the CloudBeat setup wizard (`/cloudbeat` in Claude Code).
+
 ## Input and browser (replaces sections 2 and 3 of the skill)
 
 | Input | With Oxygen |

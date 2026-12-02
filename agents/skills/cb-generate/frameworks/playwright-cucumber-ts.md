@@ -9,6 +9,15 @@ runner is not used here.
 `package.json` has `@cucumber/cucumber` and `playwright` or `@playwright/test`; there is a `cucumber.js` /
 `cucumber.cjs` / `cucumber.json` config and `.feature` files.
 
+## New project
+
+Start from CloudBeat's public template, which has this layout, the CloudBeat Cucumber kit and example scenarios:
+`git clone https://github.com/cloudbeat-io/playwright-cucumber-ai-template.git` (or download it), `npm install`,
+`npx playwright install chromium`. Then point `BASE_URL` (`support/config.ts`) at the application and replace the
+example features, page objects and steps as the tests are generated. When the user can't use the template, set up
+the layout below by hand: `npm i -D @cucumber/cucumber playwright typescript tsx`, a `cucumber.js` config, and a
+World in `support/world.ts` that opens a browser and page per scenario.
+
 ## Layout
 
 Use the project's layout. When it has none yet, the defaults (as in CloudBeat's Playwright + Cucumber

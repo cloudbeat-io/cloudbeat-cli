@@ -25,7 +25,7 @@ npx @cloudbeat/cli init --agent claude,copilot,kiro
 | `cb-run-manual` | Runs a manual test case (Xray, file, Jira, pasted text) step by step in a visible browser, asks when something is unclear, and writes a Markdown/HTML/JUnit report. |
 | `cb-run` | Runs automated tests locally or on CloudBeat and explains run results and failures. |
 
-The skills drive the browser with [playwright-cli](https://www.npmjs.com/package/@playwright/cli) (`npm i -D @playwright/cli`; it needs Node.js). In Oxygen projects `cb-generate` uses Oxygen's own CLI instead (sessions, recorder and its `oxygen-*` skills, Oxygen 2.0+), so Playwright isn't needed there. Skills go into `.claude/skills/`, `.github/skills/` (GitHub Copilot) or `.kiro/skills/` (Kiro).
+The skills drive the browser with [playwright-cli](https://www.npmjs.com/package/@playwright/cli) (`npm i -D @playwright/cli`; it needs Node.js). In Oxygen projects `cb-generate` uses Oxygen's own CLI instead (sessions, recorder and its `oxygen-*` skills, Oxygen 2.0+), and `cb-run-manual` can drive the run with Oxygen too (it asks which tool when both are possible), so Playwright isn't needed there. In an empty folder `cb-generate` asks whether to start a Playwright + Cucumber or an Oxygen project. Skills go into `.claude/skills/`, `.github/skills/` (GitHub Copilot) or `.kiro/skills/` (Kiro).
 
 For Claude Code, `init` also installs the setup wizard: the `/cloudbeat`, `/cloudbeat-kit`, `/cloudbeat-sync` and `/cloudbeat-fix` commands and the `cloudbeat-setup` skill. Open Claude Code in the same directory and run `/cloudbeat`: the wizard detects your test framework, installs and configures the matching CloudBeat Kit, creates a project in CloudBeat, and delivers your code using Git integration or file upload.
 

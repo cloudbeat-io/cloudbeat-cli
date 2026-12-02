@@ -1,7 +1,7 @@
 ---
 name: cb-run-manual
 description: Execute a manual test case step by step in a live, visible browser for a QA tester - from an Xray test (fetched through CloudBeat), a file (txt, md, docx, pdf, xlsx/csv), a Jira issue, or text pasted in chat. Asks the tester for missing test data or for help locating UI elements, shows progress after every step, and writes a Markdown/HTML/JUnit result report. Use when the user asks to run, execute or walk through a manual test case or test steps in the browser. Writes no test code (that is cb-generate).
-allowed-tools: Bash(playwright-cli:*) Bash(npx playwright-cli:*) Bash(npx --no-install playwright-cli:*) Bash(npx cloudbeat-cli --json xray:*) Bash(node .claude/skills/cb-run-manual/scripts/report.mjs:*) Bash(textutil:*) Bash(pdftotext:*)
+allowed-tools: Bash(oxygen:*) Bash(npx oxygen:*) Bash(npx --no-install oxygen:*) Bash(playwright-cli:*) Bash(npx playwright-cli:*) Bash(npx --no-install playwright-cli:*) Bash(npx cloudbeat-cli --json xray:*) Bash(node .claude/skills/cb-run-manual/scripts/report.mjs:*) Bash(textutil:*) Bash(pdftotext:*)
 ---
 
 # Run a manual test case in the browser
@@ -16,11 +16,40 @@ Where this file says "ask a multiple-choice question", use your agent's question
 (`AskUserQuestion` in Claude Code); otherwise ask in chat with numbered options. `REPORT` below is
 `scripts/report.mjs` in this skill's folder (e.g. `.claude/skills/cb-run-manual/scripts/report.mjs`).
 
-## 0. Preflight
+## 0. Choose the browser tool
 
-`npx --no-install playwright-cli --version` (a plain `npx playwright-cli` may fetch an unrelated package of that
-name). When it's missing: `npm i -D @playwright/cli` in a Node project, otherwise `npm i -g @playwright/cli` (ask
-before installing). If `open` fails because no browser is installed, `npx playwright-cli install-browser`.
+The run can be driven with **Oxygen** (its CLI session, Selenium/ChromeDriver) or **Playwright** (playwright-cli).
+Neither writes code here; they differ in what is installed and in the on-screen helpers.
+
+1. What is available: `npx --no-install oxygen --version` (or `oxygen --version`) and
+   `npx --no-install playwright-cli --version` (`--no-install`: a plain `npx playwright-cli` may fetch an
+   unrelated package of that name). Oxygen needs 2.0+ for sessions, and a version whose `oxygen help` lists
+   `--out` to save screenshots (newer than 2.1.2); with an older one, ask to update `oxygen-cli` or use Playwright.
+2. Decide:
+   - **An Oxygen project** (`oxygen.conf.js`, `oxygen-cli` in `package.json`): Oxygen, unless the user prefers
+     Playwright. Don't install Playwright just for this.
+   - **Another project with playwright-cli**: Playwright.
+   - **No project, or both are possible**: ask a multiple-choice question: "Which browser tool should I use for
+     the run?" · `Oxygen` (no extra browser download; uses the installed Chrome) · `Playwright` (highlights each
+     action on screen, lets the tester mark an element, can record a video).
+3. Install only what is missing for the chosen tool, after asking: Playwright `npm i -D @playwright/cli` in a Node
+   project, otherwise `npm i -g @playwright/cli` (`npx playwright-cli install-browser` if `open` then reports no
+   browser); Oxygen `npm i -g oxygen-cli`.
+
+The steps below show the playwright-cli commands. **With Oxygen** use these instead:
+
+| Playwright | Oxygen |
+|---|---|
+| `npx playwright-cli -s=manual open "<URL>" --headed` | `oxygen session start "<URL>"` (visible; no `--headless`) |
+| `video-show-actions`, `video-start`, `highlight`, `show --annotate` | not available: skip them; for "point it out", use the click and describe options |
+| `find "<text>"`, `snapshot` | `oxygen web snapshot` (narrow with `'{"viewportOnly":true}'`); each element has a `ref=eN` |
+| `click <ref>`, `fill <ref> "<text>"`, `select …` | `oxygen web click "ref=eN"`, `oxygen web type "ref=eN" "<text>"`, `oxygen web select "ref=eN" "label=<option text>"` |
+| `--raw eval "el => el.textContent" <ref>`, `--raw eval "location.href"` | `oxygen web getText "ref=eN"`, `oxygen web getUrl` |
+| `screenshot --filename="$RUN/screenshots/step-<NN>.png"` | `oxygen web takeScreenshot --out="$RUN/screenshots/step-<NN>.png"` |
+| `recording-start` / `recording-stop` (the tester clicks the element) | `oxygen session record start` / `oxygen session record stop` (prints what was clicked, with a locator) |
+| `close`, `list` | `oxygen session close`, `oxygen session list` |
+
+`oxygen web <command> --help` shows a command's arguments. Refs are valid until the next snapshot.
 
 ## 1. Ask where the test case is
 
@@ -78,14 +107,15 @@ documented at the top of `REPORT` (every step `status: "pending"`, `startedAt` =
 **every** step: it is both the progress source and the report source, and it lets you resume if the
 conversation is interrupted.
 
-Open a **visible** browser in a named session so the tester can watch:
+Open a **visible** browser in a named session so the tester can watch (Oxygen: the table in section 0):
 
 ```bash
 npx playwright-cli -s=manual open "<start URL>" --headed
 npx playwright-cli -s=manual video-show-actions --duration=800 --position=top-right --highlight-style="outline: 3px solid #0969da"
 ```
 
-`video-show-actions` makes each click and fill flash a callout and a highlight so the tester can follow along.
+`video-show-actions` (Playwright only) makes each click and fill flash a callout and a highlight so the tester can
+follow along.
 If the tester asks for a recording, also `video-start "$RUN/run.webm"` here and `video-chapter "Step <n>: <action>"`
 before each step.
 
@@ -162,7 +192,8 @@ the project's code in CloudBeat.
 
 ## Clean up
 
-- `npx playwright-cli list` must show no `manual` session left open (unless the tester asked to keep it).
+- No browser session left open unless the tester asked to keep it: `npx playwright-cli list` shows no `manual`
+  session; Oxygen: `oxygen session list`.
 - Leave `test-results/<run>/` in place: it is the evidence. Don't commit it.
 - playwright-cli keeps snapshots and logs in `.playwright-cli/` in the project: delete it, or suggest adding it to
   the ignore file.
