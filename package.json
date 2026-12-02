@@ -42,7 +42,7 @@
     "colors": "1.4.0",
     "commander": "14.0.3",
     "date-format": "4.0.14",
-    "junit-report-builder": "3.2.1",
+    "junit-report-builder": "5.1.2",
     "mkdirp": "3.0.1",
     "moment": "2.31.0",
     "xmlbuilder": "15.1.1"
@@ -53,7 +53,7 @@
     "@stylistic/eslint-plugin": "6.0.1",
     "@types/node": "22.20.7",
     "@types/request": "2.48.13",
-    "cross-env": "7.0.3",
+    "cross-env": "10.1.0",
     "eslint": "10.15.0",
     "eslint-config-prettier": "10.1.9",
     "eslint-plugin-import-x": "4.18.1",
