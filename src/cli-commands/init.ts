@@ -114,7 +114,7 @@ export default function(dir: string | undefined, { agent = 'claude', force = fal
                 }
             }
             for (const relPath of listFiles(skillsDir)) {
-                let content = fs.readFileSync(path.join(skillsDir, relPath));
+                let content: Buffer = fs.readFileSync(path.join(skillsDir, relPath));
                 if (!target.keepAllowedTools && path.basename(relPath) === 'SKILL.md') {
                     content = withoutAllowedTools(content);
                 }
