@@ -23,7 +23,7 @@ npx @cloudbeat/cli init --agent claude,copilot,kiro
 |---|---|
 | `cb-generate` | Generates an automated test in your project's framework and conventions, from a Playwright codegen recording, a flow described in chat, an **Xray test case** (read through CloudBeat) or you clicking through the app; then runs it. Framework guides: Playwright + Cucumber, Oxygen (more to come); other frameworks follow the project's own conventions. |
 | `cb-run-manual` | Runs a manual test case (Xray, file, Jira, pasted text) step by step in a visible browser, asks when something is unclear, and writes a Markdown/HTML/JUnit report. |
-| `cb-run` | Runs automated tests locally or on CloudBeat and explains run results and failures. |
+| `cb-run-auto` | Runs automated tests locally or on CloudBeat and explains run results and failures. |
 
 The skills drive the browser with [playwright-cli](https://www.npmjs.com/package/@playwright/cli) (`npm i -D @playwright/cli`; it needs Node.js). In Oxygen projects `cb-generate` uses Oxygen's own CLI instead (sessions, recorder and its `oxygen-*` skills, Oxygen 2.0+), and `cb-run-manual` can drive the run with Oxygen too (it asks which tool when both are possible), so Playwright isn't needed there. In an empty folder `cb-generate` asks whether to start a Playwright + Cucumber or an Oxygen project. Skills go into `.claude/skills/`, `.github/skills/` (GitHub Copilot) or `.kiro/skills/` (Kiro).
 

@@ -103,7 +103,7 @@ program
 .command('init [dir]', { isDefault: false })
 .option('--agent <agents>', 'AI coding agent(s) to install for, separated by commas: claude, copilot, kiro', 'claude')
 .option('--force', 'overwrite installed files which were modified locally')
-.description('install CloudBeat\'s AI agent skills (cb-generate, cb-run-manual, cb-run) and, for Claude Code, the setup wizard into the specified (or current) test project directory')
+.description('install CloudBeat\'s AI agent skills (cb-generate, cb-run-manual, cb-run-auto) and, for Claude Code, the setup wizard into the specified (or current) test project directory')
 .action((dir, opts) => {
     noCommandExecuted = false;
     out.setJsonMode(program.opts().json);

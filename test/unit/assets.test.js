@@ -77,8 +77,8 @@ describe('cb skills', () => {
     const SKILLS_DIR = path.join(__dirname, '..', '..', 'agents', 'skills');
     const skills = fs.readdirSync(SKILLS_DIR).filter(d => fs.statSync(path.join(SKILLS_DIR, d)).isDirectory());
 
-    it('ships cb-generate, cb-run-manual and cb-run, each with name, description and allowed-tools', () => {
-        assert.deepStrictEqual(skills.sort(), ['cb-generate', 'cb-run', 'cb-run-manual']);
+    it('ships cb-generate, cb-run-manual and cb-run-auto, each with name, description and allowed-tools', () => {
+        assert.deepStrictEqual(skills.sort(), ['cb-generate', 'cb-run-auto', 'cb-run-manual']);
         for (const skill of skills) {
             const fm = frontmatter(path.join(SKILLS_DIR, skill, 'SKILL.md'));
             assert.match(fm, new RegExp(`^name: ${skill}$`, 'm'), `${skill}: name must match the folder`);

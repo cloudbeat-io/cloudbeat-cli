@@ -1,6 +1,6 @@
 ---
-name: cb-run
-description: Run this project's automated tests - locally or on CloudBeat - and answer questions about CloudBeat runs; launch a suite or a test case and wait for it, check a run's status, fetch a run's result by its id, summarise failures and map them back to the test code. Use when the user asks to run automated tests, run them on CloudBeat, or asks about a CloudBeat run, its status, results or failures. Manual test cases in a browser are cb-run-manual; connecting the project to CloudBeat or syncing its code is the CloudBeat setup wizard (/cloudbeat, /cloudbeat-sync).
+name: cb-run-auto
+description: Run this project's automated tests - locally or on CloudBeat, by name or by the Xray test they are linked to - and answer questions about CloudBeat runs; launch a suite or a test case and wait for it, check a run's status, fetch a run's result by its id, summarise failures and map them back to the test code. Use when the user asks to run automated tests, run them on CloudBeat, or asks about a CloudBeat run, its status, results or failures. Manual test cases in a browser are cb-run-manual; connecting the project to CloudBeat or syncing its code is the CloudBeat setup wizard (/cloudbeat, /cloudbeat-sync).
 allowed-tools: Bash(npx cloudbeat-cli:*) Bash(cloudbeat-cli:*)
 ---
 
@@ -9,20 +9,36 @@ allowed-tools: Bash(npx cloudbeat-cli:*) Bash(cloudbeat-cli:*)
 **Secrets never go through the chat**: the user logs in with `npx cloudbeat-cli login` and types the API key
 into the CLI. Below, `cb` means `npx cloudbeat-cli` (the project's CLI; a global `cloudbeat-cli` works too).
 
-## 0. Where to run
+## 0. What to run
+
+When the user names an **Xray test** (a key such as `PROJ-123`) rather than a test in the code, find the automated
+test(s) linked to it:
+
+   - Cucumber (`.feature`): a scenario or feature tag `@xray=<KEY>`, `@xray:case=<KEY>`, `@xray:test=<KEY>` or
+     `@TEST_<KEY>`;
+   - Oxygen (`.js`): the same tags in the script's `// oxygen-tags:` comment;
+   - Java: `@CbLink` with the key and `source = "xray"` (or `CbLink.SRC_XRAY`);
+   - otherwise: a plain search for the key in the test code, then check it links the test itself (not
+     `xray:plan=` / `xray:exec=`, which name a Test Plan or Execution).
+
+- Found: run that test (by its name, locally or on CloudBeat: sections 1-3) and say which one it is.
+- Not found: say the Xray test isn't automated in this project, and offer to walk through it by hand in a browser
+  (the `cb-run-manual` skill) or to automate it (the `cb-generate` skill).
+
+## 1. Where to run
 
 Unless the user said, ask: locally (fast, this machine, the code as it is now) or on CloudBeat (its agents,
 browsers and environments, the code as last synced, results kept and shared, reported to Xray when the
 account exports results).
 
-## 1. Run locally
+## 2. Run locally
 
 Use the project's own way: its `package.json` scripts, README, or the framework's runner. The framework guides of
 the `cb-generate` skill (its `frameworks/` folder) list the command for one test, e.g. for Playwright +
 Cucumber `npx cucumber-js features/<file>.feature --name "<scenario name>"`. Report the pass/fail counts and the
 failures, with the failing step and error.
 
-## 2. Run on CloudBeat
+## 3. Run on CloudBeat
 
 Only on the user's explicit request: a run uses CloudBeat resources and may take minutes.
 
@@ -53,7 +69,7 @@ environment the run uses sets the variable `XRAY-EXEC=<KEY>` (`XRAY-PLAN=<KEY>` 
 - A case without a target location fails with "The case doesn't have any target locations selected": it has
   to be set in CloudBeat (or run it through a suite).
 
-## 3. Questions about a CloudBeat run
+## 4. Questions about a CloudBeat run
 
 | Need | Command |
 |---|---|
@@ -71,7 +87,7 @@ Summarise:
    browser or environment.
 4. Where it lives in the code: find the test by name, then its steps and page objects.
 
-Then offer, without doing them unasked: reproduce locally (section 1), fix the test following the project's
+Then offer, without doing them unasked: reproduce locally (section 2), fix the test following the project's
 conventions and re-sync, look at the screenshots, videos and traces in the CloudBeat UI.
 
 ## Rules

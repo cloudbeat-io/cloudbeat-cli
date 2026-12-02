@@ -219,7 +219,7 @@ describe('cloudbeat-cli end to end', () => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cb-init-claude-'));
         const r = await cli(['--json', 'init', dir]);
         assert.strictEqual(r.code, 0);
-        for (const skill of ['cb-generate', 'cb-run-manual', 'cb-run']) {
+        for (const skill of ['cb-generate', 'cb-run-manual', 'cb-run-auto']) {
             const file = path.join(dir, '.claude', 'skills', skill, 'SKILL.md');
             assert.match(fs.readFileSync(file, 'utf8'), /^allowed-tools: /m, skill);
         }

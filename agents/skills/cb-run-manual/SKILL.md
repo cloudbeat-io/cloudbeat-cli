@@ -60,6 +60,20 @@ Unless the user already said, ask a multiple-choice question:
 
 Then ask for the Xray or Jira key (e.g. `PROJ-123`) / file path / pasted text.
 
+**An Xray test that is already automated:** before walking through an Xray test by hand, look for an automated
+test linked to its key:
+
+   - Cucumber (`.feature`): a scenario or feature tag `@xray=<KEY>`, `@xray:case=<KEY>`, `@xray:test=<KEY>` or
+     `@TEST_<KEY>`;
+   - Oxygen (`.js`): the same tags in the script's `// oxygen-tags:` comment;
+   - Java: `@CbLink` with the key and `source = "xray"` (or `CbLink.SRC_XRAY`);
+   - otherwise: a plain search for the key in the test code, then check it links the test itself (not
+     `xray:plan=` / `xray:exec=`, which name a Test Plan or Execution).
+
+If there is one, ask a multiple-choice question: "<KEY> is already automated as "<test name>". Run the automated
+test, or walk through it by hand?" · `Run the automated test` (the `cb-run-auto` skill) · `Walk through it by
+hand` (e.g. to check what the automated test can't see). Continue here only for the second.
+
 ## 2. Load the test case
 
 | Source | How to read it |

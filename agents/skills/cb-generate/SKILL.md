@@ -238,6 +238,6 @@ ignore file.
 ## 8. Next steps to offer
 
 - For an Xray test case: tell the user the test is linked to `<KEY>` and offer to run it on CloudBeat
-  (the `cb-run` skill); its result then shows on the Xray test.
+  (the `cb-run-auto` skill); its result then shows on the Xray test.
 - The project's code must be synced to CloudBeat before CloudBeat can run the new test
   (`npx cloudbeat-cli --json project status <project>`; the `/cloudbeat-sync` command or the setup wizard).
