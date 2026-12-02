@@ -67,8 +67,49 @@ describe('wizard assets', () => {
     it('no asset contains something that looks like a real secret', () => {
         const walk = dir => fs.readdirSync(dir, { withFileTypes: true })
             .flatMap(e => e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]);
-        for (const file of walk(path.join(SKILL_DIR, '..', '..'))) {
+        for (const file of walk(path.join(SKILL_DIR, '..', '..', '..'))) {
             assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /(ghp_[A-Za-z0-9]{20,}|glpat-[\w-]{20,}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i, file);
+        }
+    });
+});
+
+describe('cb skills', () => {
+    const SKILLS_DIR = path.join(__dirname, '..', '..', 'agents', 'skills');
+    const skills = fs.readdirSync(SKILLS_DIR).filter(d => fs.statSync(path.join(SKILLS_DIR, d)).isDirectory());
+
+    it('ships cb-generate, cb-run-manual and cb-run-auto, each with name, description and allowed-tools', () => {
+        assert.deepStrictEqual(skills.sort(), ['cb-generate', 'cb-run-auto', 'cb-run-manual']);
+        for (const skill of skills) {
+            const fm = frontmatter(path.join(SKILLS_DIR, skill, 'SKILL.md'));
+            assert.match(fm, new RegExp(`^name: ${skill}$`, 'm'), `${skill}: name must match the folder`);
+            assert.match(fm, /^description: .{80,1024}$/m, `${skill}: description missing or too long`);
+            assert.match(fm, /^allowed-tools: .+$/m, `${skill}: allowed-tools missing`);
+        }
+    });
+
+    it('every framework guide is listed in cb-generate, and every listed guide exists', () => {
+        const dir = path.join(SKILLS_DIR, 'cb-generate');
+        const text = fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8');
+        const listed = [...text.matchAll(/`frameworks\/([\w.-]+\.md)`/g)].map(m => m[1]).sort();
+        const shipped = fs.readdirSync(path.join(dir, 'frameworks')).sort();
+        assert.ok(listed.length > 0);
+        assert.deepStrictEqual([...new Set(listed)], shipped);
+    });
+
+    it('files a skill points to exist', () => {
+        assert.ok(fs.existsSync(path.join(SKILLS_DIR, 'cb-run-manual', 'scripts', 'report.mjs')));
+        const manual = fs.readFileSync(path.join(SKILLS_DIR, 'cb-run-manual', 'SKILL.md'), 'utf8');
+        assert.match(manual, /Bash\(node \.claude\/skills\/cb-run-manual\/scripts\/report\.mjs:\*\)/);
+    });
+
+    it('skills refer to each other and to the CLI only by names that exist', () => {
+        for (const skill of skills) {
+            const text = fs.readFileSync(path.join(SKILLS_DIR, skill, 'SKILL.md'), 'utf8');
+            for (const ref of [...text.matchAll(/`(cb-[a-z-]+)`/g)].map(m => m[1])) {
+                assert.ok(skills.includes(ref), `${skill} refers to unknown skill ${ref}`);
+            }
+            // the old template names must not come back
+            assert.doesNotMatch(text, /test-record|test-run-manual|cloudbeat-results/, skill);
         }
     });
 });

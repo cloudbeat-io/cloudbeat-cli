@@ -215,6 +215,37 @@ describe('cloudbeat-cli end to end', () => {
         assert.ok(!fs.readFileSync(edited, 'utf8').includes('local edit'));
     });
 
+    it('init installs the cb skills for Claude Code by default, keeping allowed-tools', async () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cb-init-claude-'));
+        const r = await cli(['--json', 'init', dir]);
+        assert.strictEqual(r.code, 0);
+        for (const skill of ['cb-generate', 'cb-run-manual', 'cb-run-auto']) {
+            const file = path.join(dir, '.claude', 'skills', skill, 'SKILL.md');
+            assert.match(fs.readFileSync(file, 'utf8'), /^allowed-tools: /m, skill);
+        }
+        assert.ok(fs.existsSync(path.join(dir, '.claude', 'skills', 'cb-run-manual', 'scripts', 'report.mjs')));
+        assert.ok(fs.existsSync(path.join(dir, '.claude', 'skills', 'cb-generate', 'frameworks', 'playwright-cucumber-ts.md')));
+    });
+
+    it('init --agent copilot,kiro installs the skills without allowed-tools and without the Claude wizard', async () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cb-init-agents-'));
+        const r = await cli(['--json', 'init', dir, '--agent', 'copilot, Kiro']);
+        assert.strictEqual(r.code, 0);
+        assert.deepStrictEqual(r.json.agents, ['copilot', 'kiro']);
+        for (const agentDir of ['.github', '.kiro']) {
+            const text = fs.readFileSync(path.join(dir, agentDir, 'skills', 'cb-generate', 'SKILL.md'), 'utf8');
+            assert.match(text, /^---\nname: cb-generate\ndescription: .+\n---\n/);
+            assert.doesNotMatch(text, /allowed-tools/);
+        }
+        assert.ok(!fs.existsSync(path.join(dir, '.claude')));
+        assert.ok(!fs.existsSync(path.join(dir, '.github', 'commands')));
+        assert.ok(!r.json.created.some(f => f.includes('cloudbeat-setup')));
+
+        const again = await cli(['--json', 'init', dir, '--agent', 'copilot,kiro']);
+        assert.deepStrictEqual(again.json.created, []);
+        assert.deepStrictEqual(again.json.skipped, []);
+    });
+
     it('init rejects unsupported agents', async () => {
         const r = await cli(['--json', 'init', '--agent', 'unknown']);
         assert.strictEqual(r.code, 1);
