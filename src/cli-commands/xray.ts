@@ -15,6 +15,7 @@ import { IProjectRef, PROJECT_REQUIRED, projectParams, resolveProject } from '..
 const STATUS_PATH = 'xray/api/status';
 const ISSUES_PATH = 'xray/api/issues';
 const USER_PATH = 'xray/api/user';
+const TESTS_PATH = 'xray/api/tests';
 const NEEDS_NEWER_SERVER = 'this command needs a CloudBeat version with Xray test import';
 
 // what to tell the user for each error code of the server (features/xray-import/SPEC.md §3)
@@ -31,6 +32,11 @@ const HINTS: { [code: string]: string } = {
 class XrayClient extends ResultApi {
     async get(urlPath: string, params: Record<string, string | number | boolean | undefined> = {}): Promise<any> {
         return unwrap(await this.instance.get(withQuery(urlPath, params)));
+    }
+
+    async post(urlPath: string, body: object, params: Record<string, string | number | boolean | undefined> = {}): Promise<any> {
+        // creating is never retried by the client: a timeout may still have created the test
+        return unwrap(await this.instance.post(withQuery(urlPath, params), body, { timeout: 120 * 1000 }));
     }
 
     async put(urlPath: string, body: object): Promise<any> {
@@ -256,6 +262,133 @@ export const test = async (auth: IAuth, key: string, opts: IXrayTestOptions) => 
         }
     }
     return out.success(issue, formatTest(issue));
+};
+
+// --- xray test create -------------------------------------------------------------------------------
+
+export interface IXrayCreateOptions {
+    file?: string;
+    summary?: string;
+    requirement?: string;
+    jiraProject?: string;
+    label?: string;
+    project?: string;
+    dryRun?: boolean;
+}
+
+export interface IXrayNewStep { action: string; data?: string; expected?: string }
+export interface IXrayNewTest {
+    summary?: string;
+    description?: string;
+    labels?: string[];
+    requirement?: string;
+    jiraProject?: string;
+    steps?: IXrayNewStep[];
+}
+
+const readInput = (file: string): string => (file === '-' ? fs.readFileSync(0, 'utf8') : fs.readFileSync(file, 'utf8'));
+
+/** The test to create from the file and the flags; the flags win. Throws with what to fix. */
+export const newTestFrom = (fileContent: string | undefined, opts: IXrayCreateOptions): IXrayNewTest => {
+    let newTest: IXrayNewTest = {};
+    if (fileContent !== undefined) {
+        const parsed = tryParse(fileContent);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            throw new Error('The file must hold one JSON object: { summary, description, steps: [ { action, data, expected } ], labels, requirement, jiraProject }');
+        }
+        newTest = parsed;
+    }
+    if (opts.summary) {
+        newTest.summary = opts.summary;
+    }
+    if (opts.requirement) {
+        newTest.requirement = opts.requirement;
+    }
+    if (opts.jiraProject) {
+        newTest.jiraProject = opts.jiraProject;
+    }
+    if (opts.label) {
+        newTest.labels = [...(newTest.labels || []), ...opts.label.split(',').map(l => l.trim()).filter(Boolean)];
+    }
+    if (!newTest.summary || !String(newTest.summary).trim()) {
+        throw new Error('The test needs a summary (--summary or "summary" in the file).');
+    }
+    if (newTest.steps !== undefined && !Array.isArray(newTest.steps)) {
+        throw new Error('"steps" must be a list: [ { "action": "...", "data": "...", "expected": "..." } ]');
+    }
+    (newTest.steps || []).forEach((step, i) => {
+        if (!step || typeof step.action !== 'string' || !step.action.trim()) {
+            throw new Error(`Step ${i + 1} has no "action".`);
+        }
+    });
+    return newTest;
+};
+
+export const formatNewTest = (newTest: IXrayNewTest) => {
+    const lines = [`Summary: ${newTest.summary ?? ''}`];
+    if (newTest.jiraProject) {
+        lines.push(`Jira project: ${newTest.jiraProject}`);
+    }
+    if (newTest.requirement) {
+        lines.push(`Tests: ${newTest.requirement}`);
+    }
+    if (newTest.labels?.length) {
+        lines.push(`Labels: ${newTest.labels.join(', ')}`);
+    }
+    if (newTest.description) {
+        lines.push('', newTest.description);
+    }
+    if (newTest.steps?.length) {
+        lines.push('');
+        newTest.steps.forEach((step, i) => {
+            lines.push(hang(`${i + 1}. `, step.action));
+            if (step.data) {
+                lines.push(hang('   Data: ', step.data));
+            }
+            if (step.expected) {
+                lines.push(hang('   Expected: ', step.expected));
+            }
+        });
+    }
+    return lines.join('\n');
+};
+
+export const formatCreated = (created: any) => {
+    const lines = [`Created ${created.key} in ${created.jiraProject}: ${created.steps} step${created.steps === 1 ? '' : 's'}${created.requirement ? `, tests ${created.requirement}` : ''}`];
+    if (created.url) {
+        lines.push(created.url);
+    }
+    for (const w of created.warnings || []) {
+        lines.push(`Warning: ${w}`);
+    }
+    return lines.join('\n');
+};
+
+export const createTest = async (auth: IAuth, opts: IXrayCreateOptions) => {
+    let newTest: IXrayNewTest;
+    try {
+        newTest = newTestFrom(opts.file ? readInput(opts.file) : undefined, opts);
+    }
+    catch (e: any) {
+        return out.fail(e?.code === 'ENOENT' ? `File not found: ${opts.file ?? ''}` : e.message, 'invalid_args');
+    }
+    if (opts.dryRun) {
+        return out.success({ dryRun: true, test: newTest }, `Would create this manual Xray test (dry run, nothing created):\n\n${formatNewTest(newTest)}`);
+    }
+    const project = requireProject(opts.project);
+    let created: any;
+    try {
+        created = await client(auth).post(TESTS_PATH, newTest, projectParams(project));
+    }
+    catch (e: any) {
+        // no answer: the server may still have created it, so it must not be sent again blindly
+        if (!e?.response) {
+            return out.fail(`Failed to create the Xray test: ${out.errorMessage(e)}. CloudBeat may still have created it: check Jira for "${newTest.summary ?? ''}" before trying again.`,
+                out.apiErrorCode(e));
+        }
+        return failWithApiError('Failed to create the Xray test', e);
+    }
+    return out.success(created, formatCreated(created));
 };
 
 // --- xray user --------------------------------------------------------------------------------------

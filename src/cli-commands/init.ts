@@ -4,7 +4,7 @@ import * as out from '../lib/output';
 
 /*
  * Installs CloudBeat's agent files into a test project:
- *   - agents/skills/**  the cb-* skills (cb-generate, cb-run-manual, cb-run-auto), for every agent, into <agent dir>/skills/
+ *   - agents/skills/**  the cb-* skills (cb-design, cb-generate, cb-run-manual, cb-run-auto), for every agent, into <agent dir>/skills/
  *   - agents/claude/**  the setup wizard (/cloudbeat commands + cloudbeat-setup skill), Claude Code only
  * A skill is one SKILL.md for all agents; only Claude Code reads its "allowed-tools" line, so it is left out for
  * the others.
@@ -20,15 +20,15 @@ interface IAgentTarget {
 const AGENTS: { [agent: string]: IAgentTarget } = {
     claude: {
         dir: '.claude', wizard: true, keepAllowedTools: true,
-        nextStep: 'Open Claude Code in this directory: /cloudbeat starts the setup wizard, /cloudbeat-fix fixes a test CloudBeat flagged as broken; /cb-generate, /cb-run-manual and /cb-run-auto generate, run manual and run automated tests.',
+        nextStep: 'Open Claude Code in this directory: /cloudbeat starts the setup wizard, /cloudbeat-fix fixes a test CloudBeat flagged as broken; /cb-design designs Xray test cases from a story, /cb-generate, /cb-run-manual and /cb-run-auto generate, run manual and run automated tests.',
     },
     copilot: {
         dir: '.github', wizard: false, keepAllowedTools: false,
-        nextStep: 'GitHub Copilot (VS Code agent mode, Copilot CLI) picks up the skills in .github/skills: invoke /cb-generate, /cb-run-manual or /cb-run-auto, or describe the task.',
+        nextStep: 'GitHub Copilot (VS Code agent mode, Copilot CLI) picks up the skills in .github/skills: invoke /cb-design, /cb-generate, /cb-run-manual or /cb-run-auto, or describe the task.',
     },
     kiro: {
         dir: '.kiro', wizard: false, keepAllowedTools: false,
-        nextStep: 'Kiro picks up the skills in .kiro/skills: ask it to generate a test, run a manual test case or run the tests.',
+        nextStep: 'Kiro picks up the skills in .kiro/skills: ask it to design test cases from a story, generate a test, run a manual test case or run the tests.',
     },
 };
 

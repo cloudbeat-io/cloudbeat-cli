@@ -222,7 +222,9 @@ that decides pass or fail.
    full paths of the report files. Report honestly: if something was blocked because you couldn't drive the
    UI (not a product bug), say so.
 4. Offer next steps: file a bug for failed steps (if Jira is connected, draft it and show it before creating),
-   or `cb-generate` to automate the passing flow.
+   or `cb-generate` to automate the passing flow. When the test case did not come from Xray (a file, a Jira
+   story, pasted text), also offer to save it as an Xray test with the steps as walked (the `cb-design` skill,
+   section 5: `xray test create`, linked to the story when there is one), so it can be run and automated by key.
 
 Uploading these results to CloudBeat: only on the tester's explicit "yes", since it sends results and
 screenshots to an external service. Check `npx cloudbeat-cli --help` for a command that imports JUnit results;

@@ -88,6 +88,14 @@ function startMockCloudBeat() {
             if (p === '/xray/api/issues/SHOP-123/attachments/503') {
                 return send(404, { error: 'not_found', message: 'Xray no longer has attachment "gone.png".' });
             }
+            if (p === '/xray/api/tests' && req.method === 'POST') {
+                const test = JSON.parse(body);
+                if (test.jiraProject === 'HR') {
+                    return send(403, { error: 'xray_project_not_allowed', message: 'CloudBeat project "Web Store" may read Jira project SHOP, not HR.' });
+                }
+                return send(200, { key: 'SHOP-131', issueId: '10500', url: 'https://shop.atlassian.net/browse/SHOP-131', jiraProject: 'SHOP',
+                    requirement: test.requirement || null, steps: (test.steps || []).length, warnings: test.requirement === 'SHOP-9' ? ['Xray kept 1 of 2 steps.'] : [] });
+            }
             if (p === '/xray/api/user' && req.method === 'PUT') {
                 state.user = { jiraUser: JSON.parse(body).jiraUser, displayName: 'Jane', status: 'pending', verifiedBy: null, note: 'Waiting for an account admin to approve it.' };
                 return send(200, { user: state.user });
@@ -232,6 +240,59 @@ describe('xray commands', () => {
         assert.strictEqual(clear.json.user, null);
         const cleared = await cli(['--json', 'xray', 'user', 'show']);
         assert.strictEqual(cleared.json.user, null);
+    });
+
+    it('test still reads a test after "test create" was added', async () => {
+        const r = await cli(['--json', 'xray', 'test', 'shop-123', '--project', 'Web Store']);
+        assert.strictEqual(r.code, 0, r.stdout + r.stderr);
+        assert.strictEqual(r.json.key, 'SHOP-123');
+    });
+
+    it('test create sends the file, with the flags winning, and prints the new key', async () => {
+        const file = path.join(tmpDir, 'new-test.json');
+        fs.writeFileSync(file, JSON.stringify({
+            summary: 'Old summary', description: 'Cart totals around the threshold.', labels: ['checkout'], requirement: 'SHOP-1',
+            steps: [{ action: 'Add products', data: 'total 50.00', expected: 'Cart shows 50.00' }, { action: 'Open the checkout', expected: 'Shipping is free' }],
+        }));
+        const r = await cli(['xray', 'test', 'create', '--file', file, '--summary', 'Free shipping from 50', '--requirement', 'SHOP-87',
+            '--label', 'smoke, shipping', '--project', 'Web Store']);
+        assert.strictEqual(r.code, 0, r.stdout + r.stderr);
+        const sent = lastRequest('/xray/api/tests');
+        assert.strictEqual(sent.query.projectName, 'Web Store');
+        assert.strictEqual(sent.body.summary, 'Free shipping from 50');
+        assert.strictEqual(sent.body.requirement, 'SHOP-87');
+        assert.deepStrictEqual(sent.body.labels, ['checkout', 'smoke', 'shipping']);
+        assert.strictEqual(sent.body.steps[1].expected, 'Shipping is free');
+        assert.match(r.stdout, /Created SHOP-131 in SHOP: 2 steps, tests SHOP-87\nhttps:\/\/shop.atlassian.net\/browse\/SHOP-131/);
+    });
+
+    it('test create reads stdin, passes warnings through, and --dry-run creates nothing', async () => {
+        const input = JSON.stringify({ summary: 'From stdin', requirement: 'SHOP-9', steps: [{ action: 'One' }, { action: 'Two' }] });
+        const r = await cli(['--json', 'xray', 'test', 'create', '--file', '-', '--project', 'Web Store'], { stdin: input });
+        assert.strictEqual(r.code, 0, r.stdout + r.stderr);
+        assert.deepStrictEqual(r.json.warnings, ['Xray kept 1 of 2 steps.']);
+
+        const sent = api.state.requests.length;
+        const dry = await cli(['xray', 'test', 'create', '--file', '-', '--dry-run'], { stdin: input });
+        assert.strictEqual(dry.code, 0, dry.stdout + dry.stderr);
+        assert.match(dry.stdout, /nothing created[\s\S]*Summary: From stdin[\s\S]*Tests: SHOP-9[\s\S]*2\. Two/);
+        assert.strictEqual(api.state.requests.length, sent);
+    });
+
+    it('test create checks the input before calling CloudBeat, and passes server errors through', async () => {
+        const sent = api.state.requests.length;
+        const noSummary = await cli(['--json', 'xray', 'test', 'create', '--file', '-', '--project', 'Web Store'], { stdin: '{ "steps": [] }' });
+        assert.strictEqual(noSummary.json.code, 'invalid_args');
+        assert.match(noSummary.json.error, /needs a summary/);
+        const noAction = await cli(['--json', 'xray', 'test', 'create', '--summary', 'S', '--file', '-', '--project', 'Web Store'], { stdin: '{ "steps": [ { "data": "x" } ] }' });
+        assert.match(noAction.json.error, /Step 1 has no "action"/);
+        const notJson = await cli(['--json', 'xray', 'test', 'create', '--file', '-', '--project', 'Web Store'], { stdin: 'summary: x' });
+        assert.match(notJson.json.error, /one JSON object/);
+        assert.strictEqual(api.state.requests.length, sent);
+
+        const refused = await cli(['--json', 'xray', 'test', 'create', '--summary', 'S', '--jira-project', 'HR', '--project', 'Web Store']);
+        assert.strictEqual(refused.code, 1);
+        assert.strictEqual(refused.json.code, 'xray_project_not_allowed');
     });
 
     it('an invalid API key is reported as such', async () => {

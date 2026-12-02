@@ -244,5 +244,8 @@ them, or suggest adding them to the ignore file.
 
 - For an Xray test case: tell the user the test is linked to `<KEY>` and offer to run it on CloudBeat
   (the `cb-run-auto` skill); its result then shows on the Xray test.
+- For a test from a recording or a described flow, when the project uses Xray: offer to create the matching
+  manual Xray test (the `cb-design` skill, section 5: `xray test create`, linked to the story if there is one)
+  and tag the new test with its key, so CloudBeat reports its results to it.
 - The project's code must be synced to CloudBeat before CloudBeat can run the new test
   (`npx cloudbeat-cli --json project status <project>`; the `/cloudbeat-sync` command or the setup wizard).

@@ -103,7 +103,7 @@ program
 .command('init [dir]', { isDefault: false })
 .option('--agent <agents>', 'AI coding agent(s) to install for, separated by commas: claude, copilot, kiro', 'claude')
 .option('--force', 'overwrite installed files which were modified locally')
-.description('install CloudBeat\'s AI agent skills (cb-generate, cb-run-manual, cb-run-auto) and, for Claude Code, the setup wizard into the specified (or current) test project directory')
+.description('install CloudBeat\'s AI agent skills (cb-design, cb-generate, cb-run-manual, cb-run-auto) and, for Claude Code, the setup wizard into the specified (or current) test project directory')
 .action((dir, opts) => {
     noCommandExecuted = false;
     out.setJsonMode(program.opts().json);
@@ -323,8 +323,14 @@ xrayCommands
     xrayCmd.whoami(getAuth(), opts);
 });
 
-xrayCommands
-.command('test <key>')
+const xrayTestCommands = xrayCommands
+.command('test')
+.usage('<key> [options] | create [options]')
+.description('get an Xray test (xray test <key>), or create one (xray test create)');
+
+// "xray test <key>": the default subcommand, so the key follows "test" directly
+xrayTestCommands
+.command('get <key>', { isDefault: true, hidden: true })
 .option('--project <name>', 'CloudBeat project name or id. defaults to CB_PROJECT, or the project recorded in .cloudbeat/setup.md')
 .option('--attachments-dir <dir>', `folder to save step attachments (screenshots) into. default: ${xrayCmd.DEFAULT_ATTACHMENTS_DIR}/<key>`)
 .option('--raw', 'also print Xray\'s unprocessed responses (account admins only), to diagnose a wrong conversion')
@@ -332,6 +338,21 @@ xrayCommands
 .action((key, opts) => {
     noCommandExecuted = false;
     xrayCmd.test(getAuth(), key, opts);
+});
+
+xrayTestCommands
+.command('create')
+.option('--file <file>', 'the test as JSON: { summary, description, labels, requirement, jiraProject, steps: [ { action, data, expected } ] }; - reads it from stdin')
+.option('--summary <text>', 'the test\'s summary (overrides the file)')
+.option('--requirement <key>', 'the story or requirement the test covers, e.g. SHOP-87 (overrides the file)')
+.option('--jira-project <key>', 'the Jira project to create the test in. default: the requirement\'s project, else the only Jira project mapped to the CloudBeat project')
+.option('--label <labels>', 'Jira labels, separated by commas (added to the file\'s)')
+.option('--project <name>', 'CloudBeat project name or id. defaults to CB_PROJECT, or the project recorded in .cloudbeat/setup.md')
+.option('--dry-run', 'check the test and print what would be created, without creating it')
+.description('create a manual Xray test with its steps, linked to the story it covers; needs Edit on the CloudBeat project')
+.action((opts) => {
+    noCommandExecuted = false;
+    xrayCmd.createTest(getAuth(), opts);
 });
 
 const xrayUserCommands = xrayCommands
