@@ -33,6 +33,9 @@ for the agent guidance (`oxygen-setup` explains the layout). Needs Node.js 22.12
 - Remove the examples it created (`cases/example.js`, `po/examplePage.js`, the example in `suites/smoke.json`)
   once the first real test is written.
 - Add `.cb-attachments/` (written by sessions) and the reports folder to `.gitignore`.
+- Remove `autoStartWebDriver: true` from `oxygen.conf.js` and run locally with `--autowd=true` instead: CloudBeat's
+  Oxygen runner reads the project's `oxygen.conf.js`, and current runners then start a local ChromeDriver instead
+  of using CloudBeat's browsers, so every case fails in `web.init()` ("Cannot destructure property 'remoteUrl'").
 - Oxygen 2.1.2 logs `"beforeCommand" hook failed: Hook does not exist` (and the other hooks) for the scaffolded
   `oxygen.conf.js`: harmless, the run's result is unaffected.
 
