@@ -133,7 +133,7 @@ function getFailureFromSteps(stepList: any[]): any {
 function getCaseDisplayName(caseName: string, locationName: string, browserName?: string, deviceName?: string): string {
     let displayName = caseName;
     if (deviceName) {
-        deviceName += ` ${DISPLAY_NAME_SEPARATOR} ${deviceName}`;
+        displayName += ` ${DISPLAY_NAME_SEPARATOR} ${deviceName}`;
     }
     if (browserName) {
         displayName += ` ${DISPLAY_NAME_SEPARATOR} ${browserName}`;

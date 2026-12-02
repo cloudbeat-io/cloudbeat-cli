@@ -35,8 +35,8 @@ program
 
 // resolves credentials from command line flags, environment variables, or the config stored by "login" command
 const getAuth = (): IAuth => {
-    out.setJsonMode(program.json);
-    const auth = resolveAuth({ apiKey: program.apiKey, apiBaseUrl: program.apiBaseUrl });
+    out.setJsonMode(program.opts().json);
+    const auth = resolveAuth({ apiKey: program.opts().apiKey, apiBaseUrl: program.opts().apiBaseUrl });
     if (!auth) {
         return out.fail('API key is not specified. Run "cloudbeat-cli login", or use "--apiKey" option or CB_API_KEY environment variable.', 'not_logged_in');
     }
@@ -48,10 +48,10 @@ program
 .command('login', { isDefault: false })
 .option('--stdin', 'read API key from the standard input instead of prompting for it')
 .description('store CloudBeat API key, so it does not have to be specified for each command')
-.action((cmd) => {
+.action((opts) => {
     noCommandExecuted = false;
-    out.setJsonMode(program.json);
-    login({ apiKey: program.apiKey, apiBaseUrl: program.apiBaseUrl, stdin: cmd.stdin });
+    out.setJsonMode(program.opts().json);
+    login({ apiKey: program.opts().apiKey, apiBaseUrl: program.opts().apiBaseUrl, stdin: opts.stdin });
 });
 
 // logout command
@@ -60,7 +60,7 @@ program
 .description('remove stored CloudBeat API key')
 .action(() => {
     noCommandExecuted = false;
-    out.setJsonMode(program.json);
+    out.setJsonMode(program.opts().json);
     logout();
 });
 
@@ -70,8 +70,8 @@ program
 .description('show and verify the credentials currently in use')
 .action(() => {
     noCommandExecuted = false;
-    out.setJsonMode(program.json);
-    whoami({ apiKey: program.apiKey, apiBaseUrl: program.apiBaseUrl });
+    out.setJsonMode(program.opts().json);
+    whoami({ apiKey: program.opts().apiKey, apiBaseUrl: program.opts().apiBaseUrl });
 });
 
 // git-info command
@@ -80,36 +80,32 @@ program
 .description('detect Git repository URL and branch of the specified (or current) directory')
 .action((dir) => {
     noCommandExecuted = false;
-    out.setJsonMode(program.json);
+    out.setJsonMode(program.opts().json);
     gitInfoCmd(dir);
 });
 
 // pack command
 program
 .command('pack [dir]', { isDefault: false })
-.storeOptionsAsProperties(false)
-.passCommandToAction(false)
 .option('-o, --output <zipPath>', 'path of the zip archive to create. "<dir name>.zip" in the current directory by default')
 .option('--list', 'only list files which would be packed, without creating the archive')
 .option('--all', 'include git-ignored files as well, e.g. when uploading build output (.cbignore still applies)')
 .description('pack project directory into a zip archive, honoring .gitignore and .cbignore')
 .action((dir, opts) => {
     noCommandExecuted = false;
-    out.setJsonMode(program.json);
+    out.setJsonMode(program.opts().json);
     packCmd(dir, opts);
 });
 
 // init command
 program
 .command('init [dir]', { isDefault: false })
-.storeOptionsAsProperties(false)
-.passCommandToAction(false)
 .option('--agent <agent>', 'AI coding agent to install the CloudBeat setup wizard for. supported: claude', 'claude')
 .option('--force', 'overwrite wizard files which were modified locally')
 .description('install the AI assisted CloudBeat setup wizard into the specified (or current) test project directory')
 .action((dir, opts) => {
     noCommandExecuted = false;
-    out.setJsonMode(program.json);
+    out.setJsonMode(program.opts().json);
     initCmd(dir, opts);
 });
 
@@ -128,8 +124,6 @@ projectCommands
 
 projectCommands
 .command('create')
-.storeOptionsAsProperties(false)
-.passCommandToAction(false)
 .requiredOption('--name <name>', 'project name')
 .requiredOption('--type <type>', `project type: ${projectCmd.PROJECT_TYPES.join(', ')}`)
 .requiredOption('--sync <git|manual|none>', 'how project files are delivered to CloudBeat')
@@ -152,8 +146,6 @@ projectCommands
 
 projectCommands
 .command('sync <project>')
-.storeOptionsAsProperties(false)
-.passCommandToAction(false)
 .option('--dir <dir>', 'directory to pack and upload (manual sync projects)')
 .option('--file <zipPath>', 'zip archive to upload (manual sync projects)')
 .option('--all', 'include git-ignored files as well, e.g. when uploading build output (.cbignore still applies)')
@@ -179,8 +171,6 @@ const resultsCommands = program
 
 resultsCommands
 .command('failures')
-.storeOptionsAsProperties(false)
-.passCommandToAction(false)
 .option('--project <projectName>', 'only tests of this project')
 .option('--hours <hours>', 'how far back to look, in hours (default: 168 = 7 days)')
 .description('list recently failed cases and suites, with the time of their last failure')
@@ -191,8 +181,6 @@ resultsCommands
 
 resultsCommands
 .command('last-failure <name>')
-.storeOptionsAsProperties(false)
-.passCommandToAction(false)
 .option('--suite', '<name> is a suite name (a case name by default)')
 .option('--snapshots <dir>', 'save the failure and baseline snapshots (if any) to this directory')
 .description('show why a test case or suite failed last time: error, location and stack trace')
@@ -203,8 +191,6 @@ resultsCommands
 
 resultsCommands
 .command('run <runId>')
-.storeOptionsAsProperties(false)
-.passCommandToAction(false)
 .option('--logs <lines>', 'number of last log lines to show per failed iteration (default: 20, 0 = none)')
 .option('--all', 'include passed iterations as well')
 .description('failure breakdown of a run: failed cases and iterations, failed steps, errors, stack traces and logs')
@@ -215,8 +201,6 @@ resultsCommands
 
 resultsCommands
 .command('show <resultId>')
-.storeOptionsAsProperties(false)
-.passCommandToAction(false)
 .option('--logs <lines>', 'number of last log lines to show per failed iteration (default: 20, 0 = none)')
 .option('--all', 'include passed iterations as well')
 .description('failure breakdown of a result (ids are listed by "results failures"), same as "results run" but by result id')
@@ -227,8 +211,6 @@ resultsCommands
 
 resultsCommands
 .command('iteration <iterationId>')
-.storeOptionsAsProperties(false)
-.passCommandToAction(false)
 .option('--screenshots <dir>', 'save screenshots of failed steps to this directory')
 .description('everything about one case iteration: parameters, every step with its failure, the full log, attachments')
 .action((iterationId, opts) => {
@@ -238,8 +220,6 @@ resultsCommands
 
 resultsCommands
 .command('history <caseName>')
-.storeOptionsAsProperties(false)
-.passCommandToAction(false)
 .option('--project <projectName>', 'only runs of this project')
 .option('--limit <count>', 'number of runs to show (default: 20, max: 100)')
 .option('--days <days>', 'how far back to look, in days (default: 30, max: 365)')
@@ -264,8 +244,6 @@ const testsCommands = program
 
 testsCommands
 .command('broken')
-.storeOptionsAsProperties(false)
-.passCommandToAction(false)
 .option('--project <name>', 'CloudBeat project name or id. defaults to CB_PROJECT, or the project recorded in .cloudbeat/setup.md')
 .option('--flaky', 'include flaky tests')
 .option('--environment', 'include tests failing because of the environment')
@@ -278,8 +256,6 @@ testsCommands
 
 testsCommands
 .command('fix <test>')
-.storeOptionsAsProperties(false)
-.passCommandToAction(false)
 .option('--project <name>', 'CloudBeat project name or id (not needed when <test> is a case id)')
 .option('--out <dir>', `folder to write the fix bundle into. default: ${testsCmd.DEFAULT_FIX_DIR}`)
 .option('--agent <agent>', `start a local AI coding agent with the prepared prompt: ${testsCmd.AGENTS.join(', ')}`)
@@ -291,8 +267,6 @@ testsCommands
 
 testsCommands
 .command('optimize')
-.storeOptionsAsProperties(false)
-.passCommandToAction(false)
 .option('--project <name>', 'CloudBeat project name or id. defaults to CB_PROJECT, or the project recorded in .cloudbeat/setup.md')
 .option('--days <days>', 'days of run history to analyze (max 90). default: 30')
 .description('list run time the tests waste - explicit sleeps, too long timeouts, timeout failures, slow tests - with the time each fix saves per run')
@@ -303,8 +277,6 @@ testsCommands
 
 testsCommands
 .command('analyze-history')
-.storeOptionsAsProperties(false)
-.passCommandToAction(false)
 .option('--project <name>', 'CloudBeat project name or id. defaults to CB_PROJECT, or the project recorded in .cloudbeat/setup.md')
 .option('--days <days>', 'days of past results to replay (max 180). default: 60')
 .option('--no-reset', 'keep the existing Test Health data and the handling set by users (by default it is recomputed from scratch)')
@@ -325,8 +297,6 @@ const ACTION_DESCRIPTIONS: { [action: string]: string } = {
 for (const testAction of testsCmd.ACTIONS) {
     testsCommands
     .command(`${testAction} <test>`)
-    .storeOptionsAsProperties(false)
-    .passCommandToAction(false)
     .option('--project <name>', 'CloudBeat project name or id (not needed when <test> is a case id)')
     .option('--note <note>', 'note recorded with the change, e.g. what was fixed')
     .description(ACTION_DESCRIPTIONS[testAction])
@@ -347,7 +317,7 @@ program
     ) => {
         noCommandExecuted = false;
         const auth = getAuth();
-        syncCmd(project, filePath, auth.apiKey, auth.apiBaseUrl, program.failOnErrors);
+        syncCmd(project, filePath, auth.apiKey, auth.apiBaseUrl, program.opts().failOnErrors);
     },
 );
 
@@ -374,6 +344,7 @@ program
         attr={},
         tags=undefined,
         suffix=undefined,
+        format,
         project: projectName,
         env: environmentName,
         envId: environmentId,
@@ -393,12 +364,12 @@ program
         tags,
         host: auth.apiBaseUrl,
         cwd: folder,
-        reportFormat: program.format,
+        reportFormat: format,
         reportFileSuffix: suffix,
         folder: folder,
         silent: silent,
         includeQuarantined: !!includeQuarantined,
-        failOnErrors: program.failOnErrors,
+        failOnErrors: program.opts().failOnErrors,
         environmentName,
         environmentId: !isNaN(environmentId) ? parseInt(environmentId, 10) : environmentId,
         buildName,
@@ -418,7 +389,7 @@ program
     const auth = getAuth();
     runStatusCmd(runId, auth.apiKey, {
         host: auth.apiBaseUrl,
-        failOnErrors: program.failOnErrors,
+        failOnErrors: program.opts().failOnErrors,
     });
 });
 
@@ -430,7 +401,7 @@ program
     noCommandExecuted = false;
     const auth = getAuth();
     runResultCmd(runId, auth.apiKey, auth.apiBaseUrl, {
-        failOnErrors: program.failOnErrors,
+        failOnErrors: program.opts().failOnErrors,
     });
 });
 
@@ -468,10 +439,10 @@ function attrOptionParser(optionValue: string) {
             // if attr with this name already exists, add different values to the same attrs in form of Array
             if (attrsHash[attrName]) {
                 if (Array.isArray(attrsHash[attrName])) {
-                    (attrsHash[attrName] as string[]).push(attrValue);
+                    (attrsHash[attrName]).push(attrValue);
                 }
                 else {
-                    attrsHash[attrName] = [attrsHash[attrName] as string, attrValue];
+                    attrsHash[attrName] = [attrsHash[attrName], attrValue];
                 }
             }
             else {

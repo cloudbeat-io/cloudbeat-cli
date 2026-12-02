@@ -173,6 +173,7 @@ export class CloudBeatService {
                 const status = await this.projectApi.getSyncStatus(projectId.toString());
                 if (status.syncDate !== syncDate) {
                     if (status.syncStatus === 'failure') {
+                        // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- callers expect the plain message
                         reject(status.message);
                         return;
                     }
