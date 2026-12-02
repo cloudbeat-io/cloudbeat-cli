@@ -1,6 +1,5 @@
 import fs from 'fs';
 import path from 'path';
-import archiver from 'archiver';
 import { listGitFiles } from './git';
 
 export const CB_IGNORE_FILE = '.cbignore';
@@ -120,9 +119,11 @@ export const packDirectory = async (dir: string, zipPath: string, includeIgnored
 
     fs.mkdirSync(path.dirname(absZipPath), { recursive: true });
 
+    // archiver is ESM-only, so it has to be loaded with a dynamic import from this CommonJS build
+    const { ZipArchive } = await import('archiver');
     await new Promise<void>((resolve, reject) => {
         const output = fs.createWriteStream(absZipPath);
-        const archive = archiver('zip', { zlib: { level: 9 } });
+        const archive = new ZipArchive({ zlib: { level: 9 } });
         output.on('close', () => resolve());
         output.on('error', reject);
         archive.on('error', reject);
