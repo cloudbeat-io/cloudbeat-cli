@@ -83,7 +83,7 @@ export interface IBundleFile {
 }
 
 export const STATUS_LABELS: { [status: string]: string } = { none: 'Healthy', flaky: 'Flaky', broken: 'Broken', environment: 'Environment', regressed: 'Regressed' };
-export const HANDLING_LABELS: { [handling: string]: string } = { running: 'Running', ignored: 'Ignored', quarantined: 'Quarantined', verifying: 'Verifying' };
+export const HANDLING_LABELS: { [handling: string]: string } = { running: 'Running', ignored: 'Muted', quarantined: 'Quarantined', verifying: 'Verifying' };
 const SOURCE_LABELS: { [source: string]: string } = {
     'rule': 'rule', 'cross-test': 'cross-test', 'history': 'history', 'correction': 'correction', 'ai': 'AI', 'manual': 'manual',
 };
@@ -323,6 +323,10 @@ export const summarizeHistory = (ctx: IFixContext, now = new Date()): IHistorySu
     return { runs: history.length, failures: failed.length, signatures, text: parts.join(', ') };
 };
 
+// the CLI's name of an API action: the API says ignore / stop-ignoring, people say mute / unmute
+export const commandName = (action: TestAction): string =>
+    action === 'ignore' ? 'mute' : action === 'stop-ignoring' ? 'unmute' : action;
+
 // the command that puts the test back into normal runs once fixed
 export const followUpAction = (item: ITestHealthItem): TestAction | undefined => {
     if (item.handling === 'quarantined') {
@@ -550,7 +554,10 @@ export const buildPromptMarkdown = (ctx: IFixContext, { dir, files, now = new Da
         ? 'summarize the change for the user, including the optimizations applied and the run time they save'
         : 'summarize the change for the user';
     if (action) {
-        step(`When it passes, ${summarize}, then run:\n\n   \`\`\`\n   cloudbeat-cli tests ${action} ${testRef(item)} --note "<what changed, one line>"\n   \`\`\`\n\n   CloudBeat then runs the test in suites again, and confirms the fix after ${item.passesToConfirm || 3} passes in a row (until then its failures do not fail the run). Use \`npx --no -- cloudbeat-cli\` if the CLI is installed in the project only.`);
+        const afterwards = action === 'unquarantine'
+            ? `CloudBeat then runs the test in suites again, and confirms the fix after ${item.passesToConfirm || 3} passes in a row (its failures alert as usual meanwhile).`
+            : 'CloudBeat then sends alerts for the test’s failures again.';
+        step(`When it passes, ${summarize}, then run:\n\n   \`\`\`\n   cloudbeat-cli tests ${commandName(action)} ${testRef(item)} --note "<what changed, one line>"\n   \`\`\`\n\n   ${afterwards} Use \`npx --no -- cloudbeat-cli\` if the CLI is installed in the project only.`);
     }
     else {
         step(`When it passes, ${summarize}. The test already runs in suites, so nothing has to be changed in CloudBeat.`);
@@ -560,10 +567,10 @@ export const buildPromptMarkdown = (ctx: IFixContext, { dir, files, now = new Da
     return lines.join('\n');
 };
 
-// --- quarantine / unquarantine / ignore / stop-ignoring -------------------------------------------
+// --- quarantine / unquarantine / mute (ignore) / unmute (stop-ignoring) ------------------------------
 
 const PAST_TENSE: { [action: string]: string } = {
-    'quarantine': 'Quarantined', 'unquarantine': 'Unquarantined', 'ignore': 'Ignored', 'stop-ignoring': 'Stopped ignoring',
+    'quarantine': 'Quarantined', 'unquarantine': 'Unquarantined', 'ignore': 'Muted', 'stop-ignoring': 'Unmuted',
 };
 
 // what the new handling means for suite runs
@@ -572,13 +579,13 @@ export const formatActionResult = (action: TestAction, item: ITestHealthItem) =>
     const passes = item.passesToConfirm || 3;
     switch (item.handling) {
         case 'verifying':
-            return `${done} → Verifying. Runs in suites again; failures won’t fail the run until it passes ${passes} time${passes === 1 ? '' : 's'} in a row.`;
+            return `${done} → Verifying. Runs in suites again and its failures alert as usual; it is back to normal after it passes ${passes} time${passes === 1 ? '' : 's'} in a row.`;
         case 'running':
-            return `${done} → Running. Runs in suites again, and its failures fail the run.`;
+            return `${done} → Running. Runs in suites again, and its failures alert as usual.`;
         case 'quarantined':
-            return `${done} → Quarantined. Skipped in suite runs (run it anyway with "start … --include-quarantined"); unquarantine it once fixed.`;
+            return `${done} → Quarantined. Skipped in suite and monitor runs (run it anyway with "start … --include-quarantined"); unquarantine it once fixed.`;
         case 'ignored':
-            return `${done} → Ignored. Still runs in suites, but its failures won’t fail the run.`;
+            return `${done} → Muted. Still runs in suites; its failures send no alert (the run still shows as failed).`;
         default:
             return `${done} → ${formatHandling(item)}.`;
     }

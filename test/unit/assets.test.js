@@ -8,7 +8,8 @@ const SKILL_DIR = path.join(__dirname, '..', '..', 'agents', 'claude', 'skills',
 const COMMANDS_DIR = path.join(__dirname, '..', '..', 'agents', 'claude', 'commands');
 
 const frontmatter = file => {
-    const match = /^---\n([\s\S]*?)\n---\n/.exec(fs.readFileSync(file, 'utf8'));
+    // a checkout with CRLF line endings (Git on Windows) must work too
+    const match = /^---\n([\s\S]*?)\n---\n/.exec(fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n'));
     assert.ok(match, `${file} has no frontmatter`);
     return match[1];
 };

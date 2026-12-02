@@ -36,7 +36,7 @@ describe('tests broken table', () => {
         assert.match(lines[0], /^TEST\s+STATUS\s+CONF\s+HANDLING\s+SINCE$/);
         assert.match(lines[1], /^Checkout › Apply promo code\s+Broken\s+92%\s+Quarantined\s+Nov 12$/);
         assert.match(lines[3], /^Profile › Upload avatar\s+Broken\s+100%\s+Verifying \(2\/3\)\s+Nov 9$/);
-        assert.match(lines[4], /^Reports › Legacy PDF export\s+Broken\s+manual\s+Ignored\s+Aug 30$/);
+        assert.match(lines[4], /^Reports › Legacy PDF export\s+Broken\s+manual\s+Muted\s+Aug 30$/);
         // columns are aligned
         const statusCol = lines[0].indexOf('STATUS');
         lines.slice(1).forEach(l => assert.strictEqual(l.indexOf('Broken'), statusCol));
@@ -83,7 +83,7 @@ describe('durations and optimizations', () => {
         assert.match(lines[1], /Quarantined\s+41 s ↑ 35%\s+Nov 12$/);
         assert.match(lines[2], /8\.2 s ↓ 22%\s+Nov 15$/);
         assert.match(lines[3], /Verifying \(2\/3\)\s+5 s\s+Nov 9$/);
-        assert.match(lines[4], /Ignored\s+—\s+Aug 30$/);
+        assert.match(lines[4], /Muted\s+—\s+Aug 30$/);
         assert.doesNotMatch(th.formatTestsTable(broken, th.createStyle(false), NOW), /DURATION/);
     });
 
@@ -172,11 +172,11 @@ describe('fix bundle documents', () => {
         assert.doesNotMatch(plain, /Optimization|optimizations applied/);
     });
 
-    it('PROMPT.md skips missing evidence and uses stop-ignoring for ignored tests', () => {
+    it('PROMPT.md skips missing evidence and uses unmute for muted tests', () => {
         const ignored = { ...ctx, item: { ...ctx.item, handling: 'ignored', status: 'flaky' } };
         const md = th.buildPromptMarkdown(ignored, { dir: 'out/x', files: [{ path: 'context.md', description: '' }], now: NOW });
         assert.doesNotMatch(md, /show-trace|baseline\.png/);
-        assert.match(md, /tests stop-ignoring "Checkout › Apply promo code"/);
+        assert.match(md, /tests unmute "Checkout › Apply promo code"/);
         assert.match(md, /--repeat-each 5/);
         const running = th.buildPromptMarkdown({ ...ctx, item: { ...ctx.item, handling: 'running' } }, { dir: 'out/x', files: [], now: NOW });
         assert.doesNotMatch(running, /tests unquarantine/);
@@ -191,9 +191,10 @@ describe('fix bundle documents', () => {
 
     it('describes the new handling after an action', () => {
         assert.strictEqual(th.formatActionResult('unquarantine', { ...ctx.item, handling: 'verifying', passesToConfirm: 3 }),
-            'Unquarantined → Verifying. Runs in suites again; failures won’t fail the run until it passes 3 times in a row.');
-        assert.match(th.formatActionResult('quarantine', { ...ctx.item, handling: 'quarantined' }), /^Quarantined → Quarantined\. Skipped in suite runs/);
-        assert.match(th.formatActionResult('stop-ignoring', { ...ctx.item, handling: 'running' }), /^Stopped ignoring → Running\./);
+            'Unquarantined → Verifying. Runs in suites again and its failures alert as usual; it is back to normal after it passes 3 times in a row.');
+        assert.match(th.formatActionResult('quarantine', { ...ctx.item, handling: 'quarantined' }), /^Quarantined → Quarantined\. Skipped in suite and monitor runs/);
+        assert.match(th.formatActionResult('stop-ignoring', { ...ctx.item, handling: 'running' }), /^Unmuted → Running\. Runs in suites again, and its failures alert as usual\./);
+        assert.match(th.formatActionResult('ignore', { ...ctx.item, handling: 'ignored' }), /^Muted → Muted\. Still runs in suites; its failures send no alert/);
     });
 });
 
@@ -354,19 +355,22 @@ describe('tests commands against a mocked API', () => {
         assert.strictEqual(failed.json.status.state, 'failed');
     });
 
-    it('quarantine, unquarantine, ignore and stop-ignoring post the action', async () => {
+    it('quarantine, unquarantine, mute and unmute post the action (ignore and stop-ignoring still work)', async () => {
         const r = await cli(['tests', 'unquarantine', 'Checkout › Apply promo code', '--project', 'Web Store Regression', '--note', 'locator updated']);
         assert.strictEqual(r.code, 0, r.stdout + r.stderr);
         assert.deepStrictEqual(lastRequest('/test-health/api/tests/action').data,
             { caseName: 'Checkout › Apply promo code', projectName: 'Web Store Regression', action: 'unquarantine', note: 'locator updated' });
-        assert.strictEqual(r.stdout.trim(), '✔ Unquarantined → Verifying. Runs in suites again; failures won’t fail the run until it passes 3 times in a row.');
+        assert.strictEqual(r.stdout.trim(), '✔ Unquarantined → Verifying. Runs in suites again and its failures alert as usual; it is back to normal after it passes 3 times in a row.');
 
-        for (const action of ['quarantine', 'ignore', 'stop-ignoring']) {
-            const j = await cli(['--json', 'tests', action, '123']);
-            assert.strictEqual(j.json.ok, true);
+        // the commands are mute / unmute; the API (and --json) keep ignore / stop-ignoring
+        for (const [command, action] of [['quarantine', 'quarantine'], ['mute', 'ignore'], ['unmute', 'stop-ignoring'], ['ignore', 'ignore'], ['stop-ignoring', 'stop-ignoring']]) {
+            const j = await cli(['--json', 'tests', command, '123']);
+            assert.strictEqual(j.json.ok, true, command);
             assert.strictEqual(j.json.action, action);
             assert.deepStrictEqual(lastRequest('/test-health/api/tests/action').data, { caseId: 123, action });
         }
+        const muted = await cli(['tests', 'mute', '123']);
+        assert.strictEqual(muted.stdout.trim(), '✔ Muted → Muted. Still runs in suites; its failures send no alert (the run still shows as failed).');
     });
 
     it('start --include-quarantined sends includeQuarantined in the run request', async () => {

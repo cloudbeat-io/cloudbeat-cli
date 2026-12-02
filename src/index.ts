@@ -240,7 +240,7 @@ resultsCommands
 // tests commands (Test Health)
 const testsCommands = program
 .command('tests', { isDefault: false })
-.description('Test Health: list broken/regressed/flaky tests, prepare a fix for your local AI agent, quarantine/unquarantine/ignore tests, find wasted run time, analyze past runs');
+.description('Test Health: list broken/regressed/flaky tests, prepare a fix for your local AI agent, quarantine/unquarantine/mute tests, find wasted run time, analyze past runs');
 
 testsCommands
 .command('broken')
@@ -289,14 +289,17 @@ testsCommands
 });
 
 const ACTION_DESCRIPTIONS: { [action: string]: string } = {
-    'quarantine': 'skip the test in suite runs until it is unquarantined',
+    'quarantine': 'skip the test in suite and monitor runs until it is unquarantined (it can still be run by itself)',
     'unquarantine': 'run the test in suites again; it is confirmed fixed after it passes enough times in a row',
-    'ignore': 'keep running the test, but do not let its failures fail the run',
-    'stop-ignoring': 'let failures of the test fail the run again (after verification)',
+    'ignore': 'keep running the test, but send no alerts for its failures (the run still shows as failed). "ignore" is the older name',
+    'stop-ignoring': 'send alerts for the test\'s failures again. "stop-ignoring" is the older name',
 };
-for (const testAction of testsCmd.ACTIONS) {
-    testsCommands
-    .command(`${testAction} <test>`)
+for (const { name, alias, action: testAction } of testsCmd.ACTION_COMMANDS) {
+    const actionCommand = testsCommands.command(`${name} <test>`);
+    if (alias) {
+        actionCommand.alias(alias);
+    }
+    actionCommand
     .option('--project <name>', 'CloudBeat project name or id (not needed when <test> is a case id)')
     .option('--note <note>', 'note recorded with the change, e.g. what was fixed')
     .description(ACTION_DESCRIPTIONS[testAction])

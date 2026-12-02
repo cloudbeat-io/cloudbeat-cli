@@ -12,7 +12,7 @@
     "debug": "cross-env DEBUG=* ts-node-dev --transpile-only src/index.ts",
     "test": "npm run test:eslint && npm run test:unit",
     "test:eslint": "eslint src test/unit",
-    "test:unit": "npm run clean && npm run compile && node --test test/unit/",
+    "test:unit": "npm run clean && npm run compile && node --test test/unit/*.test.js",
     "lint": "eslint ./src",
     "lint:fix": "eslint ./src --fix",
     "prepublishOnly": "npm run build",

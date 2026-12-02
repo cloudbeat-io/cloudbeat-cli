@@ -6,7 +6,7 @@ import axios from 'axios';
 import { IAuth } from '../lib/config';
 import * as out from '../lib/output';
 import {
-    buildContextMarkdown, buildPromptMarkdown, createStyle, formatActionResult, formatBackfillDone, formatBackfillProgress, formatConfidence,
+    buildContextMarkdown, buildPromptMarkdown, commandName, createStyle, formatActionResult, formatBackfillDone, formatBackfillProgress, formatConfidence,
     formatDayTime, formatMs, formatOptimizeFooter, formatOptimizeTable, formatStatus, formatTestsFooter, formatTestsTable, IBackfillStatus,
     IBundleFile, IFixContext, IOptimizeReport, IStyle, ITestHealthItem, logLine, shouldUseColor, slugify, STATUS_LABELS, summarizeHistory,
     TestAction, TestHealthStatus, totalSavingMs,
@@ -14,7 +14,7 @@ import {
 
 /*
  * Test Health commands: list broken/flaky/environment tests, download everything a local AI coding agent needs to fix one
- * ("tests fix"), and change how CloudBeat handles a test (quarantine, unquarantine, ignore, stop-ignoring).
+ * ("tests fix"), and change how CloudBeat handles a test (quarantine, unquarantine, mute, unmute).
  * CloudBeat does not call any AI here - the bundle is made for the developer's own agent.
  */
 
@@ -588,9 +588,20 @@ export const fix = async (auth: IAuth, test: string, opts: ITestsFixOptions) => 
     return launchAgent(agent, agentPrompt(ctx, displayDir), displayDir);
 };
 
-// --- quarantine, unquarantine, ignore, stop-ignoring ------------------------------------------------
+// --- quarantine, unquarantine, mute, unmute ---------------------------------------------------------
 
-export const ACTIONS: TestAction[] = ['quarantine', 'unquarantine', 'ignore', 'stop-ignoring'];
+/**
+ * The commands that change how CloudBeat handles a test. The API says ignore / stop-ignoring, people say mute / unmute:
+ * the commands are named mute / unmute, the old names stay as aliases, and the API (and --json) keep the API values.
+ */
+export const ACTION_COMMANDS: { name: string; alias?: string; action: TestAction }[] = [
+    { name: 'quarantine', action: 'quarantine' },
+    { name: 'unquarantine', action: 'unquarantine' },
+    { name: 'mute', alias: 'ignore', action: 'ignore' },
+    { name: 'unmute', alias: 'stop-ignoring', action: 'stop-ignoring' },
+];
+
+export const ACTIONS: TestAction[] = ACTION_COMMANDS.map((c) => c.action);
 
 export const buildActionRequest = (action: TestAction, test: string, opts: { project?: string; note?: string }) => {
     const params = testParams(test, opts.project);
@@ -605,6 +616,6 @@ export const runAction = async (auth: IAuth, testAction: TestAction, test: strin
         return out.success({ action: testAction, item }, item ? `${st.ok('✔')} ${formatActionResult(testAction, item)}` : `${st.ok('✔')} Done.`);
     }
     catch (e: any) {
-        return failWithApiError(`Failed to ${testAction} "${test}"`, e);
+        return failWithApiError(`Failed to ${commandName(testAction)} "${test}"`, e);
     }
 };
