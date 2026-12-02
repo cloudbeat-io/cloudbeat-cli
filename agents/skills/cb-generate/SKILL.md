@@ -1,14 +1,15 @@
 ---
 name: cb-generate
-description: Generate an automated test in this project from a browser recording (Playwright codegen or a playwright-cli session), a flow described in chat, an Xray test case (fetched through CloudBeat), or the user clicking through the app - in the project's own framework and conventions, then run it to prove it works. Use when the user asks to record, add, generate or automate a test, or to automate an Xray test case.
-allowed-tools: Bash(playwright-cli:*) Bash(npx playwright-cli:*) Bash(npx --no-install playwright-cli:*) Bash(npx cloudbeat-cli --json xray:*) Bash(npx cloudbeat-cli --json project list) Bash(npx cloudbeat-cli --json project status:*) Bash(npx cucumber-js:*) Bash(npx playwright test:*) Bash(npx tsc:*)
+description: Generate an automated test in this project from a browser recording, a flow described in chat, an Xray test case (fetched through CloudBeat), or the user clicking through the app - in the project's own framework and conventions, then run it to prove it works. Use when the user asks to record, add, generate or automate a test, or to automate an Xray test case.
+allowed-tools: Bash(oxygen:*) Bash(npx oxygen:*) Bash(npx --no-install oxygen:*) Bash(playwright-cli:*) Bash(npx playwright-cli:*) Bash(npx --no-install playwright-cli:*) Bash(npx cloudbeat-cli --json xray:*) Bash(npx cloudbeat-cli --json project list) Bash(npx cloudbeat-cli --json project status:*) Bash(npx cucumber-js:*) Bash(npx playwright test:*) Bash(npx tsc:*)
 ---
 
 # Generate an automated test
 
 The result is a **working test in this project**: written the way the project's existing tests are written,
-in its framework, and run once to show it passes. The browser is driven with **playwright-cli** to see the
-real pages and pick locators; the code is then written in the project's framework, whatever that is.
+in its framework, and run once to show it passes. The browser is driven to see the real pages and pick
+locators: with **playwright-cli** for most frameworks, or with the framework's own tool when it has one (Oxygen);
+the framework guide says which.
 
 Where this file says "ask the user a multiple-choice question", use your agent's question tool when it has one
 (`AskUserQuestion` in Claude Code); otherwise ask in chat with numbered options.
@@ -21,11 +22,15 @@ Where this file says "ask the user a multiple-choice question", use your agent's
    | The project has | Guide |
    |---|---|
    | `@cucumber/cucumber` and `playwright` (or `@playwright/test`) in `package.json` | `frameworks/playwright-cucumber-ts.md` |
+   | `oxygen.conf.js`, `oxygen-cli` in `package.json`, or scripts using `web.init()` / `// oxygen-tags:` | `frameworks/oxygen.md` |
 
    `.cloudbeat/setup.md` (written by the CloudBeat setup wizard) also records the stack. When no guide matches,
    tell the user this framework has no guide yet, and continue with sections 1-8 alone: section 1 (study the
-   project) then supplies everything a guide would.
-2. **Browser tool.** `npx --no-install playwright-cli --version` (`--no-install`: a plain `npx playwright-cli`
+   project) then supplies everything a guide would. **Where a guide says it replaces a section below, follow the
+   guide for that part.**
+2. **Browser tool.** The one the guide names. When it has its own (Oxygen), set that up as the guide says and skip
+   the rest of this step: playwright-cli is not needed. Otherwise playwright-cli:
+   `npx --no-install playwright-cli --version` (`--no-install`: a plain `npx playwright-cli`
    may fetch an unrelated package of that name from the registry). When it's missing: in a Node project
    `npm i -D @playwright/cli`, otherwise `npm i -g @playwright/cli` (ask before installing anything). If `open`
    (section 3) then fails because no browser is installed, run `npx playwright-cli install-browser`. If the user
@@ -60,11 +65,11 @@ objects in `pages/`, locators by role, base URL from `support/config.ts`").
 Unless the user already said where the test comes from, ask a multiple-choice question:
 
 - **Question:** "What should the new test be based on?"
-- **Options:** `Codegen recording` · `Describe it in chat` · `Xray test case` · `I'll click through it`
+- **Options:** `A recording` · `Describe it in chat` · `Xray test case` · `I'll click through it`
 
 | Input | What to do |
 |---|---|
-| A Playwright codegen recording | The user records with the project's record script if it has one (e.g. `npm run record -- <url>`), otherwise `npx playwright codegen --target javascript -o recordings/codegen.js <url>`. Read the file: each line is one action. Go to section 4. |
+| A recording | The framework's own recorder when the guide names one (Oxygen: its session recorder). Otherwise Playwright codegen: the project's record script if it has one (e.g. `npm run record -- <url>`), or `npx playwright codegen --target javascript -o recordings/codegen.js <url>`. Read the file: each line is one action. Go to section 4. |
 | Playwright code pasted in chat | Treat it like a recording. Go to section 4. |
 | A flow described in chat ("sign in, add the backpack to the cart, …") | Drive it yourself: section 3. |
 | An Xray test case (a key such as `PROJ-123`) | Section 2a, then section 3. |
@@ -120,7 +125,10 @@ Xray, Jira or CloudBeat credentials in the chat.**
    - `generic` → the test is defined elsewhere (`test.unstructured` says where). Tell the user; continue only
      if they describe the flow.
 
-## 3. Drive the browser with playwright-cli
+## 3. Drive the browser
+
+With the tool the guide names. The commands below are playwright-cli's; a guide with its own tool (Oxygen) gives
+its equivalents, and the rules after the commands apply to every tool.
 
 Use a named session so you don't collide with anything else the user has open:
 
@@ -149,8 +157,8 @@ npx playwright-cli -s=gen close
   sits (section, form, header). Also note what each action does (shows results, opens a dialog, navigates).
   These become the documentation comments in the code.
 - **When you can't find an element**, don't guess between candidates: ask the user to point it out
-  (`npx playwright-cli -s=gen show --annotate` lets them draw a box around it), to click it while recording,
-  or to describe it.
+  (with playwright-cli, `npx playwright-cli -s=gen show --annotate` lets them draw a box around it), to click it
+  while recording, or to describe it.
 - Always `close` the session when done.
 
 Playwright codegen and playwright-cli emit Playwright locators. For a framework that doesn't use Playwright
@@ -208,14 +216,14 @@ in one file, as it does), and don't document or refactor existing code you don't
 
 Run what the guide's **Verify** section lists: compile or type-check, check no locators leaked out of page
 objects, and run the new test. If you changed existing steps, page objects or helpers, also run the existing
-tests that use them. If it fails, reopen a playwright-cli session at that point, inspect
-with `snapshot`/`find`, fix the page object, and run again. Report the final pass or fail honestly; never
+tests that use them. If it fails, reopen a browser session at that point, inspect
+the page (`snapshot`), fix the page object, and run again. Report the final pass or fail honestly; never
 weaken an assertion to make a test pass.
 
 ## 7. Clean up
 
-Delete the recording file once converted, make sure no playwright-cli sessions are left running
-(`npx playwright-cli list`), and delete Xray attachments downloaded to `test-results/xray/<KEY>/`. playwright-cli
+Delete the recording file once converted, make sure no browser sessions are left running
+(`npx playwright-cli list`; Oxygen: `oxygen session list`), and delete Xray attachments downloaded to `test-results/xray/<KEY>/`. playwright-cli
 keeps snapshots and console logs in `.playwright-cli/` in the project: delete it, or suggest adding it to the
 ignore file.
 
