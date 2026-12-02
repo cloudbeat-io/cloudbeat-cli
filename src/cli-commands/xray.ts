@@ -63,9 +63,12 @@ const withQuery = (urlPath: string, params: Record<string, string | number | boo
 const client = (auth: IAuth) => new XrayClient(auth.apiKey, auth.apiBaseUrl);
 
 // the server answers { error: <code>, message }; proxies and older servers answer plain text
+/** The text of a binary response body (axios returns a Buffer in Node, an ArrayBuffer for responseType arraybuffer). */
+const bodyText = (body: ArrayBuffer | Buffer): string => (Buffer.isBuffer(body) ? body : Buffer.from(new Uint8Array(body))).toString('utf8');
+
 export const failWithApiError = (what: string, e: any): never => {
     const body = e?.response?.data;
-    const raw = typeof body === 'string' ? tryParse(body) : body instanceof ArrayBuffer || Buffer.isBuffer(body) ? tryParse(Buffer.from(body).toString('utf8')) : body;
+    const raw = typeof body === 'string' ? tryParse(body) : body instanceof ArrayBuffer || Buffer.isBuffer(body) ? tryParse(bodyText(body)) : body;
     const parsed = raw && typeof raw.errorMessage === 'object' && raw.errorMessage ? raw.errorMessage : raw;
     const code: string | undefined = typeof parsed?.error === 'string' ? parsed.error : undefined;
     const message: string = typeof parsed?.message === 'string' ? parsed.message
@@ -246,7 +249,7 @@ export const test = async (auth: IAuth, key: string, opts: IXrayTestOptions) => 
             }
             catch (e: any) {
                 const body = e?.response?.data;
-                const parsed = body && (Buffer.isBuffer(body) || body instanceof ArrayBuffer) ? tryParse(Buffer.from(body).toString('utf8')) : undefined;
+                const parsed = body && (Buffer.isBuffer(body) || body instanceof ArrayBuffer) ? tryParse(bodyText(body)) : undefined;
                 const reason = parsed?.errorMessage?.message || parsed?.message || out.errorMessage(e);
                 warnings.push(`Step ${step.index}: attachment "${attachment.fileName}" was not downloaded: ${reason}`);
             }

@@ -316,8 +316,6 @@ const xrayCommands = program
 
 xrayCommands
 .command('whoami')
-.storeOptionsAsProperties(false)
-.passCommandToAction(false)
 .option('--project <name>', 'CloudBeat project name or id. defaults to CB_PROJECT, or the project recorded in .cloudbeat/setup.md')
 .description('check step by step that this CloudBeat project can read Xray: integration, project mapping, credentials, Jira projects')
 .action((opts) => {
@@ -327,8 +325,6 @@ xrayCommands
 
 xrayCommands
 .command('test <key>')
-.storeOptionsAsProperties(false)
-.passCommandToAction(false)
 .option('--project <name>', 'CloudBeat project name or id. defaults to CB_PROJECT, or the project recorded in .cloudbeat/setup.md')
 .option('--attachments-dir <dir>', `folder to save step attachments (screenshots) into. default: ${xrayCmd.DEFAULT_ATTACHMENTS_DIR}/<key>`)
 .option('--raw', 'also print Xray\'s unprocessed responses (account admins only), to diagnose a wrong conversion')
