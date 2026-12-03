@@ -54,27 +54,26 @@ export function populateTestRunResult(runResult: any, builder: any, caseTagsHash
     }
 }
 
-function getFirstXrayOrJiraTag(allTags: any[]): string | undefined {
+// The Xray test a tag names, with or without the leading "@": @xray=KEY, @xray:case=KEY, @xray:test=KEY,
+// or @TEST_KEY as Xray itself writes it when exporting Cucumber features. Other types (plan, exec, story...) do not.
+const XRAY_TEST_TAG = /^@?xray(?::(?:case|test))?=(.+)$/i;
+const XRAY_EXPORT_TAG = /^@?(?:TEST_|test_)([A-Z][A-Z0-9_]+-[1-9][0-9]*)$/;
+const JIRA_TAG = /^@?jira(?::(?:case|test))?=(.+)$/i;
+
+export function getFirstXrayOrJiraTag(allTags: any[]): string | undefined {
     // we need to pick one tag to pass it to the Xray (as Xray support only one test_key property)
     // so give preference to Xray tag over Jira tag
     if (!allTags || !Array.isArray(allTags)) {
         return undefined;
     }
-    let xrayTag = allTags.find(tag => tag.toLowerCase().startsWith('xray='));
-    if (xrayTag) {
-        return xrayTag.substring(5);
-    }
-    xrayTag = allTags.find(tag => tag.toLowerCase().startsWith('@xray='));
-    if (xrayTag) {
-        return xrayTag.substring(6);
-    }
-    let jiraTag = allTags.find(tag => tag.toLowerCase().startsWith('jira='));
-    if (jiraTag) {
-        return jiraTag.substring(5);
-    }
-    jiraTag = allTags.find(tag => tag.toLowerCase().startsWith('@jira='));
-    if (jiraTag) {
-        return jiraTag.substring(6);
+    const tags = allTags.filter(tag => typeof tag === 'string');
+    for (const pattern of [XRAY_TEST_TAG, XRAY_EXPORT_TAG, JIRA_TAG]) {
+        for (const tag of tags) {
+            const match = pattern.exec(tag.trim());
+            if (match) {
+                return match[1];
+            }
+        }
     }
     return undefined;
 }

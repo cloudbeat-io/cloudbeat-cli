@@ -12,12 +12,25 @@ The setup wizard (see below) uses the project's CLI first, then a global one, an
 
 ## Usage
 
-### AI assisted project setup
-The CLI ships a setup wizard for AI coding agents (currently Claude Code). Run the following in the root of your test automation project:
+### AI agent skills and project setup
+The CLI ships skills for AI coding agents. Run the following in the root of your test automation project:
 ```console
-npx @cloudbeat/cli init --agent claude
+npx @cloudbeat/cli init                          # Claude Code (default)
+npx @cloudbeat/cli init --agent claude,copilot,kiro
 ```
-It installs the `/cloudbeat`, `/cloudbeat-kit`, `/cloudbeat-sync` and `/cloudbeat-fix` commands and the `cloudbeat-setup` skill into `.claude/`. Open Claude Code in the same directory and run `/cloudbeat`: the wizard detects your test framework, installs and configures the matching CloudBeat Kit, creates a project in CloudBeat, and delivers your code using Git integration or file upload. Files you modified locally are not overwritten, unless `--force` is specified.
+
+| Skill | What it does |
+|---|---|
+| `cb-generate` | Generates an automated test in your project's framework and conventions, from a Playwright codegen recording, a flow described in chat, an **Xray test case** (read through CloudBeat) or you clicking through the app; then runs it. Framework guides: Playwright + Cucumber, Oxygen (more to come); other frameworks follow the project's own conventions. |
+| `cb-run-manual` | Runs a manual test case (Xray, file, Jira, pasted text) step by step in a visible browser, asks when something is unclear, and writes a Markdown/HTML/JUnit report. |
+| `cb-run-auto` | Runs automated tests locally or on CloudBeat and explains run results and failures. |
+| `cb-design` | Designs the manual test cases a Jira story is still missing: maps what its Xray tests and the project's automated tests already cover, checks the drafts against the app in a browser, and creates them in **Xray**, linked to the story (`xray test create`, through CloudBeat). |
+
+The skills drive the browser with [playwright-cli](https://www.npmjs.com/package/@playwright/cli) (`npm i -D @playwright/cli`; it needs Node.js). In Oxygen projects `cb-generate` uses Oxygen's own CLI instead (sessions, recorder and its `oxygen-*` skills, Oxygen 2.0+), and `cb-run-manual` can drive the run with Oxygen too (it asks which tool when both are possible), so Playwright isn't needed there. In an empty folder `cb-generate` asks whether to start a Playwright + Cucumber or an Oxygen project. Skills go into `.claude/skills/`, `.github/skills/` (GitHub Copilot) or `.kiro/skills/` (Kiro).
+
+For Claude Code, `init` also installs the setup wizard: the `/cloudbeat`, `/cloudbeat-kit`, `/cloudbeat-sync` and `/cloudbeat-fix` commands and the `cloudbeat-setup` skill. Open Claude Code in the same directory and run `/cloudbeat`: the wizard detects your test framework, installs and configures the matching CloudBeat Kit, creates a project in CloudBeat, and delivers your code using Git integration or file upload.
+
+Files you modified locally are not overwritten, unless `--force` is specified; run `init` again after updating the CLI to get the new versions.
 
 ### Authentication
 Instead of passing `--apiKey` and `--apiBaseUrl` to each command, the credentials can be stored once:
@@ -38,7 +51,7 @@ If the server uses a certificate issued by your company's own certificate author
 * `cloudbeat-cli logout` - removes the stored credentials.
 
 ### JSON output
-`login`, `logout`, `whoami`, `git-info`, `pack`, `project` and `tests` commands support the global `--json` option. A single JSON document with `"ok": true|false` is printed to stdout, which makes the commands suitable for scripts and AI agents. Failures carry a `code`: `not_logged_in`, `invalid_api_key`, `connection_failed` (the API URL could not be reached - DNS, port, firewall/proxy or TLS certificate), `no_api_key`, `invalid_args`, `not_found`, `agent_not_found`, `no_policy` (`tests analyze-history` on a project without a failure policy) or `error`. `whoami` and `login` failures also include the `apiBaseUrl` that was used.
+`login`, `logout`, `whoami`, `git-info`, `pack`, `project`, `tests` and `xray` commands support the global `--json` option. A single JSON document with `"ok": true|false` is printed to stdout, which makes the commands suitable for scripts and AI agents. Failures carry a `code`: `not_logged_in`, `invalid_api_key`, `connection_failed` (the API URL could not be reached - DNS, port, firewall/proxy or TLS certificate), `no_api_key`, `invalid_args`, `not_found`, `agent_not_found`, `no_policy` (`tests analyze-history` on a project without a failure policy) or `error`. `whoami` and `login` failures also include the `apiBaseUrl` that was used.
 
 ### Manage projects
 ```console
@@ -79,6 +92,30 @@ cloudbeat-cli tests analyze-history [--project <name>] [--days 60] [--no-reset] 
 * `start ... --include-quarantined` runs quarantined tests as well.
 
 With the Claude Code wizard installed (`init --agent claude`), `/cloudbeat-fix` does all of it: picks a broken test, downloads its context, fixes and verifies the test, and unquarantines it.
+### Xray test cases
+```console
+cloudbeat-cli xray whoami [--project <name>]
+cloudbeat-cli xray test <KEY> [--project <name>] [--attachments-dir <dir>] [--raw]
+cloudbeat-cli xray test list --requirement <KEY> [--project <name>]
+cloudbeat-cli xray test create --file <test.json|-> [--summary <text>] [--requirement <KEY>] [--jira-project <KEY>] [--label <a,b>] [--project <name>] [--dry-run]
+cloudbeat-cli xray user set <jira user> | show | clear
+```
+
+Reads and creates Xray test cases **through CloudBeat**: the CloudBeat server uses the account's Xray integration (Xray Cloud or Xray Server/Data Center), so only CloudBeat has to be reachable and no Xray or Jira credentials are needed on this machine.
+
+* Every command names a CloudBeat project (`--project`, `CB_PROJECT`, or the project recorded by the setup wizard in `.cloudbeat/setup.md`). You need access to it, and an account admin maps the Jira projects it may read on the Xray integration screen.
+* `xray whoami` checks step by step: integration, project mapping, Xray credentials, each mapped Jira project. On failure the `code` says which step failed (`xray_not_configured`, `xray_project_not_mapped`, `xray_auth_failed`, `xray_project_not_readable`, `xray_unreachable`) and `hint` says what to ask for.
+* `xray test <KEY>` prints the test: summary, description, steps (action, data, expected result, `calledFrom` for steps of called tests), Gherkin, preconditions, and `parameters` (dataset values on Xray Cloud; on Server/DC the `${name}` placeholders without values). Step attachments (screenshots) are downloaded to `test-results/xray/<KEY>` (or `--attachments-dir`), and each attachment's `path` points to its file. Other errors: `not_a_test`, `not_found`, `xray_project_not_allowed`, `xray_error`.
+* `--raw` (account admins) adds Xray's unprocessed responses, to diagnose a wrong conversion.
+* `xray test list --requirement <KEY>` lists the Xray tests linked to a story or requirement (key, summary, status, labels), so it is not given tests it already has. Tests in Jira projects the CloudBeat project may not read are left out, with a warning. `xray test get <KEY>` is the same as `xray test <KEY>`.
+* `xray test create` creates a manual Xray test with its steps, linked to the story or requirement it covers (`requirement`, Xray's "tests" link). The file is JSON: `{ "summary", "description", "labels": [], "requirement", "jiraProject", "steps": [ { "action", "data", "expected" } ] }`; `--file -` reads it from stdin, and the flags override it. The Jira project defaults to the requirement's, else the only Jira project mapped to the CloudBeat project. It needs Edit on the CloudBeat project. The answer has the new `key`, `url`, the number of `steps` Xray kept, the linked `requirement` and `warnings` (a refused link or step: the test exists, the warning says what is missing). The description ends with "Created through CloudBeat by <your email>". `--dry-run` checks the file and prints the test without creating it. A create is never retried: after a network error, check Jira before trying again. Codes: `invalid_args`, `forbidden`, `xray_project_not_allowed`, `not_found` (e.g. the requirement does not exist), `xray_error`.
+* `xray user set <jira user>` stores your Jira user in CloudBeat, for later features that act on your behalf. It is verified when the Jira user's email matches your CloudBeat email; otherwise an account admin approves it.
+
+Tag a scenario generated from an Xray test with `@xray=<KEY>`: CloudBeat then reports its results to the same Xray test. Other forms of the tag:
+
+* `@xray:case=<KEY>` or `@xray:test=<KEY>`: the same as `@xray=<KEY>`.
+* `@TEST_<KEY>`: the tag Xray writes when it exports Cucumber features, so exported features link without edits.
+* `@xray:plan=<KEY>`: add the Test Execution to this Test Plan. `@xray:exec=<KEY>`: report into this existing Test Execution instead of creating one. Put these on the `Feature:` line to cover every scenario; a run whose scenarios name different plans or executions uses none of them. For keys that change every cycle, prefer the run variables `XRAY-PLAN` and `XRAY-EXEC`.
 
 ### Helpers
 * `cloudbeat-cli git-info [dir]` - detects the Git repository URL, branch, and conditions which would prevent CloudBeat from seeing the latest code (unpushed commits, missing upstream, uncommitted changes).

@@ -15,6 +15,7 @@ import runStatusCmd from './cli-commands/run-status';
 import startCmd from './cli-commands/start';
 import syncCmd from './cli-commands/sync';
 import * as testsCmd from './cli-commands/tests';
+import * as xrayCmd from './cli-commands/xray';
 import { IAuth, resolveAuth } from './lib/config';
 import * as out from './lib/output';
 
@@ -31,7 +32,7 @@ program
 .option('--apiKey <apiKey>', 'your CloudBeat API key. if not specified, CB_API_KEY environment variable or the key stored by "login" command is used')
 .option('--apiBaseUrl <apiUrl>', 'API URL for a privately hosted CloudBeat instance (i.e. your local alternative to https://api.cloudbeat.io)')
 .option('-f, --failOnErrors <true|false>', 'controls whether to return non-successful exit code on errors or not')
-.option('--json', 'print command result as JSON (supported by: login, logout, whoami, init, git-info, pack, project, results, tests)');
+.option('--json', 'print command result as JSON (supported by: login, logout, whoami, init, git-info, pack, project, results, tests, xray)');
 
 // resolves credentials from command line flags, environment variables, or the config stored by "login" command
 const getAuth = (): IAuth => {
@@ -100,9 +101,9 @@ program
 // init command
 program
 .command('init [dir]', { isDefault: false })
-.option('--agent <agent>', 'AI coding agent to install the CloudBeat setup wizard for. supported: claude', 'claude')
-.option('--force', 'overwrite wizard files which were modified locally')
-.description('install the AI assisted CloudBeat setup wizard into the specified (or current) test project directory')
+.option('--agent <agents>', 'AI coding agent(s) to install for, separated by commas: claude, copilot, kiro', 'claude')
+.option('--force', 'overwrite installed files which were modified locally')
+.description('install CloudBeat\'s AI agent skills (cb-design, cb-generate, cb-run-manual, cb-run-auto) and, for Claude Code, the setup wizard into the specified (or current) test project directory')
 .action((dir, opts) => {
     noCommandExecuted = false;
     out.setJsonMode(program.opts().json);
@@ -308,6 +309,89 @@ for (const { name, alias, action: testAction } of testsCmd.ACTION_COMMANDS) {
         testsCmd.runAction(getAuth(), testAction, test, opts);
     });
 }
+// xray commands
+const xrayCommands = program
+.command('xray', { isDefault: false })
+.description('Xray test cases through CloudBeat (no Xray credentials needed on this machine): check the connection, get a test, set your Jira user');
+
+xrayCommands
+.command('whoami')
+.option('--project <name>', 'CloudBeat project name or id. defaults to CB_PROJECT, or the project recorded in .cloudbeat/setup.md')
+.description('check step by step that this CloudBeat project can read Xray: integration, project mapping, credentials, Jira projects')
+.action((opts) => {
+    noCommandExecuted = false;
+    xrayCmd.whoami(getAuth(), opts);
+});
+
+const xrayTestCommands = xrayCommands
+.command('test')
+.usage('<key> [options] | get <key> | list --requirement <key> | create [options]')
+.description('get an Xray test (xray test <key>, or xray test get <key>), list the tests of a story (xray test list --requirement <key>), or create one (xray test create)');
+
+// "xray test <key>": the default subcommand, so the key follows "test" directly
+xrayTestCommands
+.command('get <key>', { isDefault: true, hidden: true })
+.option('--project <name>', 'CloudBeat project name or id. defaults to CB_PROJECT, or the project recorded in .cloudbeat/setup.md')
+.option('--attachments-dir <dir>', `folder to save step attachments (screenshots) into. default: ${xrayCmd.DEFAULT_ATTACHMENTS_DIR}/<key>`)
+.option('--raw', 'also print Xray\'s unprocessed responses (account admins only), to diagnose a wrong conversion')
+.description('get an Xray test: steps (with data and expected results), Gherkin, preconditions, parameters; downloads step attachments')
+.action((key, opts) => {
+    noCommandExecuted = false;
+    xrayCmd.test(getAuth(), key, opts);
+});
+
+xrayTestCommands
+.command('list')
+.requiredOption('--requirement <key>', 'the story or requirement, e.g. SHOP-87: lists the Xray tests linked to it')
+.option('--project <name>', 'CloudBeat project name or id. defaults to CB_PROJECT, or the project recorded in .cloudbeat/setup.md')
+.description('list the Xray tests that cover a story or requirement, so it is not given tests it already has')
+.action((opts) => {
+    noCommandExecuted = false;
+    xrayCmd.listTests(getAuth(), opts);
+});
+
+xrayTestCommands
+.command('create')
+.option('--file <file>', 'the test as JSON: { summary, description, labels, requirement, jiraProject, steps: [ { action, data, expected } ] }; - reads it from stdin')
+.option('--summary <text>', 'the test\'s summary (overrides the file)')
+.option('--requirement <key>', 'the story or requirement the test covers, e.g. SHOP-87 (overrides the file)')
+.option('--jira-project <key>', 'the Jira project to create the test in. default: the requirement\'s project, else the only Jira project mapped to the CloudBeat project')
+.option('--label <labels>', 'Jira labels, separated by commas (added to the file\'s)')
+.option('--project <name>', 'CloudBeat project name or id. defaults to CB_PROJECT, or the project recorded in .cloudbeat/setup.md')
+.option('--dry-run', 'check the test and print what would be created, without creating it')
+.description('create a manual Xray test with its steps, linked to the story it covers; needs Edit on the CloudBeat project')
+.action((opts) => {
+    noCommandExecuted = false;
+    xrayCmd.createTest(getAuth(), opts);
+});
+
+const xrayUserCommands = xrayCommands
+.command('user')
+.description('your Jira user, used when CloudBeat acts in Xray on your behalf: set, show, clear');
+
+xrayUserCommands
+.command('set <jiraUser>')
+.description('set your Jira user name (email on Jira Cloud); verified when its email matches your CloudBeat email, otherwise an account admin approves it')
+.action((jiraUser) => {
+    noCommandExecuted = false;
+    xrayCmd.userSet(getAuth(), jiraUser);
+});
+
+xrayUserCommands
+.command('show')
+.description('show your Jira user and whether it is verified')
+.action(() => {
+    noCommandExecuted = false;
+    xrayCmd.userShow(getAuth());
+});
+
+xrayUserCommands
+.command('clear')
+.description('remove your Jira user')
+.action(() => {
+    noCommandExecuted = false;
+    xrayCmd.userClear(getAuth());
+});
 
 // sync command
 program
