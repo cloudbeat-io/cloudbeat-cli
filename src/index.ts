@@ -325,8 +325,8 @@ xrayCommands
 
 const xrayTestCommands = xrayCommands
 .command('test')
-.usage('<key> [options] | create [options]')
-.description('get an Xray test (xray test <key>), or create one (xray test create)');
+.usage('<key> [options] | get <key> | list --requirement <key> | create [options]')
+.description('get an Xray test (xray test <key>, or xray test get <key>), list the tests of a story (xray test list --requirement <key>), or create one (xray test create)');
 
 // "xray test <key>": the default subcommand, so the key follows "test" directly
 xrayTestCommands
@@ -338,6 +338,16 @@ xrayTestCommands
 .action((key, opts) => {
     noCommandExecuted = false;
     xrayCmd.test(getAuth(), key, opts);
+});
+
+xrayTestCommands
+.command('list')
+.requiredOption('--requirement <key>', 'the story or requirement, e.g. SHOP-87: lists the Xray tests linked to it')
+.option('--project <name>', 'CloudBeat project name or id. defaults to CB_PROJECT, or the project recorded in .cloudbeat/setup.md')
+.description('list the Xray tests that cover a story or requirement, so it is not given tests it already has')
+.action((opts) => {
+    noCommandExecuted = false;
+    xrayCmd.listTests(getAuth(), opts);
 });
 
 xrayTestCommands

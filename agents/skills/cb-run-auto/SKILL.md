@@ -22,8 +22,12 @@ test(s) linked to it:
      `xray:plan=` / `xray:exec=`, which name a Test Plan or Execution).
 
 - Found: run that test (by its name, locally or on CloudBeat: sections 1-3) and say which one it is.
-- Not found: say the Xray test isn't automated in this project, and offer to walk through it by hand in a browser
-  (the `cb-run-manual` skill) or to automate it (the `cb-generate` skill).
+- Not found by its key: read the Xray test (`cb --json xray test get <KEY>`) and look for a test with the same name
+  or flow (its summary, the pages and actions of its steps). One that looks like it covers it → say so ("<test
+  name> looks like it covers <KEY> but isn't linked"), offer to run that test, and to link it with the
+  `cb-generate` skill so CloudBeat reports its results to <KEY>.
+- Nothing close: say the Xray test isn't automated in this project, and offer to walk through it by hand in a
+  browser (the `cb-run-manual` skill) or to automate it (the `cb-generate` skill).
 
 ## 1. Where to run
 

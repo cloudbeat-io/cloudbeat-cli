@@ -264,6 +264,36 @@ export const test = async (auth: IAuth, key: string, opts: IXrayTestOptions) => 
     return out.success(issue, formatTest(issue));
 };
 
+// --- xray test list ---------------------------------------------------------------------------------
+
+export const formatTestList = (data: any) => {
+    const tests: any[] = data?.tests || [];
+    const lines = [tests.length
+        ? `${data.requirement} is covered by ${tests.length} Xray test${tests.length === 1 ? '' : 's'}:`
+        : `${data?.requirement} has no Xray tests linked to it.`];
+    for (const t of tests) {
+        lines.push(`  ${t.key}  ${t.summary || ''}${t.status ? `  [${t.status}]` : ''}${t.labels?.length ? `  (${t.labels.join(', ')})` : ''}`);
+    }
+    for (const w of data?.warnings || []) {
+        lines.push(`Warning: ${w}`);
+    }
+    return lines.join('\n');
+};
+
+export const listTests = async (auth: IAuth, opts: { requirement?: string; project?: string }) => {
+    if (!opts.requirement || !opts.requirement.trim()) {
+        return out.fail('Give the story or requirement: cloudbeat-cli xray test list --requirement SHOP-87', 'invalid_args');
+    }
+    const project = requireProject(opts.project);
+    try {
+        const data = await client(auth).get(TESTS_PATH, { ...projectParams(project), requirement: opts.requirement.trim() });
+        return out.success(data, formatTestList(data));
+    }
+    catch (e) {
+        return failWithApiError(`Failed to list the Xray tests of ${opts.requirement}`, e);
+    }
+};
+
 // --- xray test create -------------------------------------------------------------------------------
 
 export interface IXrayCreateOptions {

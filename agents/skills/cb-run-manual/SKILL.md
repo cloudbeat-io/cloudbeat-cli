@@ -1,7 +1,7 @@
 ---
 name: cb-run-manual
 description: Execute a manual test case step by step in a live, visible browser for a QA tester - from an Xray test (fetched through CloudBeat), a file (txt, md, docx, pdf, xlsx/csv), a Jira issue, or text pasted in chat. Asks the tester for missing test data or for help locating UI elements, shows progress after every step, and writes a Markdown/HTML/JUnit result report. Use when the user asks to run, execute or walk through a manual test case or test steps in the browser. Writes no test code (that is cb-generate).
-allowed-tools: Bash(oxygen:*) Bash(npx oxygen:*) Bash(npx --no-install oxygen:*) Bash(playwright-cli:*) Bash(npx playwright-cli:*) Bash(npx --no-install playwright-cli:*) Bash(npx cloudbeat-cli --json xray:*) Bash(npx cloudbeat-cli --json project list) Bash(node .claude/skills/cb-run-manual/scripts/report.mjs:*) Bash(textutil:*) Bash(pdftotext:*)
+allowed-tools: Bash(oxygen:*) Bash(npx oxygen:*) Bash(npx --no-install oxygen:*) Bash(playwright-cli:*) Bash(npx playwright-cli:*) Bash(npx --no-install playwright-cli:*) Bash(npx cloudbeat-cli --json xray whoami:*) Bash(npx cloudbeat-cli --json xray test get:*) Bash(npx cloudbeat-cli --json xray test list:*) Bash(npx cloudbeat-cli --json project list) Bash(node .claude/skills/cb-run-manual/scripts/report.mjs:*) Bash(textutil:*) Bash(pdftotext:*)
 ---
 
 # Run a manual test case in the browser
@@ -76,6 +76,10 @@ test linked to its key:
    - otherwise: a plain search for the key in the test code, then check it links the test itself (not
      `xray:plan=` / `xray:exec=`, which name a Test Plan or Execution).
 
+If none carries the key, look for a test with the same name or flow (the Xray summary, the pages and actions of
+its steps) and mention it: "<test name> looks like it covers <KEY> but isn't linked to it". Linking it is the
+`cb-generate` skill's job; don't change test code here.
+
 If there is one, ask a multiple-choice question: "<KEY> is already automated as "<test name>". Run the automated
 test, or walk through it by hand?" · `Run the automated test` (the `cb-run-auto` skill) · `Walk through it by
 hand` (e.g. to check what the automated test can't see). Continue here only for the second.
@@ -84,7 +88,7 @@ hand` (e.g. to check what the automated test can't see). Continue here only for 
 
 | Source | How to read it |
 |---|---|
-| Xray test | `npx cloudbeat-cli --json xray test <KEY> --project "<name>"`: through CloudBeat, so no Xray credentials and no MCP server are needed (never ask for them). Failure codes and what to tell the tester: section 2a of the `cb-generate` skill. Use `test.steps[]` (`action`, `data`, `expected`; steps with `calledFrom` come from a called test), `test.preconditions[]`, `test.parameters[]` (one value per dataset row: ask which row to run, or run them one after another), and look at the `attachments[].path` images to know what each screen should look like. **Project:** leave out `--project` when `.cloudbeat/setup.md` or `CB_PROJECT` names it; otherwise run `npx cloudbeat-cli --json project list` and ask which CloudBeat project (the one connected to the key's Jira project). |
+| Xray test | `npx cloudbeat-cli --json xray test get <KEY> --project "<name>"`: through CloudBeat, so no Xray credentials and no MCP server are needed (never ask for them). Failure codes and what to tell the tester: section 2a of the `cb-generate` skill. Use `test.steps[]` (`action`, `data`, `expected`; steps with `calledFrom` come from a called test), `test.preconditions[]`, `test.parameters[]` (one value per dataset row: ask which row to run, or run them one after another), and look at the `attachments[].path` images to know what each screen should look like. **Project:** leave out `--project` when `.cloudbeat/setup.md` or `CB_PROJECT` names it; otherwise run `npx cloudbeat-cli --json project list` and ask which CloudBeat project (the one connected to the key's Jira project). |
 | `.txt` `.md` `.feature` `.csv` | Read the file. |
 | `.docx` / `.doc` / `.rtf` | macOS: `textutil -convert txt -stdout "<file>"`. Otherwise a docx skill if available, or `unzip -p "<file>" word/document.xml` and strip the tags. |
 | `.pdf` | Read it directly if your agent can, or `pdftotext -layout "<file>" -`. |

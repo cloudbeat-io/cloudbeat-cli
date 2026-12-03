@@ -88,6 +88,13 @@ function startMockCloudBeat() {
             if (p === '/xray/api/issues/SHOP-123/attachments/503') {
                 return send(404, { error: 'not_found', message: 'Xray no longer has attachment "gone.png".' });
             }
+            if (p === '/xray/api/tests' && req.method === 'GET') {
+                if (url.searchParams.get('requirement') === 'SHOP-1') {
+                    return send(200, { requirement: 'SHOP-1', tests: [], warnings: [] });
+                }
+                return send(200, { requirement: 'SHOP-87', tests: [{ key: 'SHOP-131', summary: 'Cart at 50 ships free', status: 'Backlog', labels: ['checkout'], url: 'https://x/browse/SHOP-131' }],
+                    warnings: ['1 linked test(s) in Jira projects that "Web Store" may not read were left out.'] });
+            }
             if (p === '/xray/api/tests' && req.method === 'POST') {
                 const test = JSON.parse(body);
                 if (test.jiraProject === 'HR') {
@@ -293,6 +300,19 @@ describe('xray commands', () => {
         const refused = await cli(['--json', 'xray', 'test', 'create', '--summary', 'S', '--jira-project', 'HR', '--project', 'Web Store']);
         assert.strictEqual(refused.code, 1);
         assert.strictEqual(refused.json.code, 'xray_project_not_allowed');
+    });
+
+    it('test list --requirement lists the story\'s tests, and test get still reads one', async () => {
+        const r = await cli(['xray', 'test', 'list', '--requirement', 'shop-87', '--project', 'Web Store']);
+        assert.strictEqual(r.code, 0, r.stdout + r.stderr);
+        assert.strictEqual(lastRequest('/xray/api/tests').query.requirement, 'shop-87');
+        assert.match(r.stdout, /SHOP-87 is covered by 1 Xray test:\n {2}SHOP-131 {2}Cart at 50 ships free {2}\[Backlog\] {2}\(checkout\)\nWarning: 1 linked/);
+        const none = await cli(['--json', 'xray', 'test', 'list', '--requirement', 'SHOP-1', '--project', 'Web Store']);
+        assert.deepStrictEqual(none.json.tests, []);
+        const missing = await cli(['--json', 'xray', 'test', 'list', '--project', 'Web Store']);
+        assert.strictEqual(missing.code, 1);
+        const get = await cli(['--json', 'xray', 'test', 'get', 'SHOP-123', '--project', 'Web Store']);
+        assert.strictEqual(get.json.key, 'SHOP-123');
     });
 
     it('an invalid API key is reported as such', async () => {

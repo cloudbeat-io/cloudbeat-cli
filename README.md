@@ -24,7 +24,7 @@ npx @cloudbeat/cli init --agent claude,copilot,kiro
 | `cb-generate` | Generates an automated test in your project's framework and conventions, from a Playwright codegen recording, a flow described in chat, an **Xray test case** (read through CloudBeat) or you clicking through the app; then runs it. Framework guides: Playwright + Cucumber, Oxygen (more to come); other frameworks follow the project's own conventions. |
 | `cb-run-manual` | Runs a manual test case (Xray, file, Jira, pasted text) step by step in a visible browser, asks when something is unclear, and writes a Markdown/HTML/JUnit report. |
 | `cb-run-auto` | Runs automated tests locally or on CloudBeat and explains run results and failures. |
-| `cb-design` | Designs manual test cases from a Jira story or acceptance criteria (Jira, file, pasted text), checks them against the app in a browser, and creates them in **Xray**, linked to the story (`xray test create`, through CloudBeat). |
+| `cb-design` | Designs the manual test cases a Jira story is still missing: maps what its Xray tests and the project's automated tests already cover, checks the drafts against the app in a browser, and creates them in **Xray**, linked to the story (`xray test create`, through CloudBeat). |
 
 The skills drive the browser with [playwright-cli](https://www.npmjs.com/package/@playwright/cli) (`npm i -D @playwright/cli`; it needs Node.js). In Oxygen projects `cb-generate` uses Oxygen's own CLI instead (sessions, recorder and its `oxygen-*` skills, Oxygen 2.0+), and `cb-run-manual` can drive the run with Oxygen too (it asks which tool when both are possible), so Playwright isn't needed there. In an empty folder `cb-generate` asks whether to start a Playwright + Cucumber or an Oxygen project. Skills go into `.claude/skills/`, `.github/skills/` (GitHub Copilot) or `.kiro/skills/` (Kiro).
 
@@ -96,6 +96,7 @@ With the Claude Code wizard installed (`init --agent claude`), `/cloudbeat-fix` 
 ```console
 cloudbeat-cli xray whoami [--project <name>]
 cloudbeat-cli xray test <KEY> [--project <name>] [--attachments-dir <dir>] [--raw]
+cloudbeat-cli xray test list --requirement <KEY> [--project <name>]
 cloudbeat-cli xray test create --file <test.json|-> [--summary <text>] [--requirement <KEY>] [--jira-project <KEY>] [--label <a,b>] [--project <name>] [--dry-run]
 cloudbeat-cli xray user set <jira user> | show | clear
 ```
@@ -106,6 +107,7 @@ Reads and creates Xray test cases **through CloudBeat**: the CloudBeat server us
 * `xray whoami` checks step by step: integration, project mapping, Xray credentials, each mapped Jira project. On failure the `code` says which step failed (`xray_not_configured`, `xray_project_not_mapped`, `xray_auth_failed`, `xray_project_not_readable`, `xray_unreachable`) and `hint` says what to ask for.
 * `xray test <KEY>` prints the test: summary, description, steps (action, data, expected result, `calledFrom` for steps of called tests), Gherkin, preconditions, and `parameters` (dataset values on Xray Cloud; on Server/DC the `${name}` placeholders without values). Step attachments (screenshots) are downloaded to `test-results/xray/<KEY>` (or `--attachments-dir`), and each attachment's `path` points to its file. Other errors: `not_a_test`, `not_found`, `xray_project_not_allowed`, `xray_error`.
 * `--raw` (account admins) adds Xray's unprocessed responses, to diagnose a wrong conversion.
+* `xray test list --requirement <KEY>` lists the Xray tests linked to a story or requirement (key, summary, status, labels), so it is not given tests it already has. Tests in Jira projects the CloudBeat project may not read are left out, with a warning. `xray test get <KEY>` is the same as `xray test <KEY>`.
 * `xray test create` creates a manual Xray test with its steps, linked to the story or requirement it covers (`requirement`, Xray's "tests" link). The file is JSON: `{ "summary", "description", "labels": [], "requirement", "jiraProject", "steps": [ { "action", "data", "expected" } ] }`; `--file -` reads it from stdin, and the flags override it. The Jira project defaults to the requirement's, else the only Jira project mapped to the CloudBeat project. It needs Edit on the CloudBeat project. The answer has the new `key`, `url`, the number of `steps` Xray kept, the linked `requirement` and `warnings` (a refused link or step: the test exists, the warning says what is missing). The description ends with "Created through CloudBeat by <your email>". `--dry-run` checks the file and prints the test without creating it. A create is never retried: after a network error, check Jira before trying again. Codes: `invalid_args`, `forbidden`, `xray_project_not_allowed`, `not_found` (e.g. the requirement does not exist), `xray_error`.
 * `xray user set <jira user>` stores your Jira user in CloudBeat, for later features that act on your behalf. It is verified when the Jira user's email matches your CloudBeat email; otherwise an account admin approves it.
 
