@@ -88,7 +88,7 @@ hand` (e.g. to check what the automated test can't see). Continue here only for 
 
 | Source | How to read it |
 |---|---|
-| Xray test | `npx cloudbeat-cli --json xray test get <KEY> --project "<name>"`: through CloudBeat, so no Xray credentials and no MCP server are needed (never ask for them). Failure codes and what to tell the tester: section 2a of the `cb-generate` skill. Use `test.steps[]` (`action`, `data`, `expected`; steps with `calledFrom` come from a called test), `test.preconditions[]`, `test.parameters[]` (one value per dataset row: ask which row to run, or run them one after another), and look at the `attachments[].path` images to know what each screen should look like. **Project:** leave out `--project` when `.cloudbeat/setup.md` or `CB_PROJECT` names it; otherwise run `npx cloudbeat-cli --json project list` and ask which CloudBeat project (the one connected to the key's Jira project). |
+| Xray test | `npx cloudbeat-cli --json xray test get <KEY> --project "<name>"`: through CloudBeat, so no Xray credentials and no MCP server are needed (never ask for them). Failure codes and what to tell the tester: section 2a of the `cb-generate` skill. Use `test.steps[]` (`action`, `data`, `expected`; steps with `calledFrom` come from a called test), `test.preconditions[]` and the preconditions and open questions written in the `description` (tests designed with `cb-design` keep them there), `test.parameters[]` (one value per dataset row: ask which row to run, or run them one after another), and look at the `attachments[].path` images to know what each screen should look like. **Project:** leave out `--project` when `.cloudbeat/setup.md` or `CB_PROJECT` names it; otherwise run `npx cloudbeat-cli --json project list` and ask which CloudBeat project (the one connected to the key's Jira project). |
 | `.txt` `.md` `.feature` `.csv` | Read the file. |
 | `.docx` / `.doc` / `.rtf` | macOS: `textutil -convert txt -stdout "<file>"`. Otherwise a docx skill if available, or `unzip -p "<file>" word/document.xml` and strip the tags. |
 | `.pdf` | Read it directly if your agent can, or `pdftotext -layout "<file>" -`. |
@@ -108,14 +108,19 @@ otherwise keep the tester's numbering so the report matches their document.
 
 Check for gaps **before opening the browser**, and ask about all of them in one message:
 
-- No start URL → ask (offer the project's base URL first, if it has one).
+- No start URL → ask, offering the project's base URL first: its config (e.g. `support/config.ts`,
+  `playwright.config.*`, `.env.example`) or README.
+- **Planned faults:** read the project's README and `AGENTS.md` for faults or renamed elements the app has on
+  purpose (some demo and test environments break things on a schedule; compare its dates with today). One that
+  touches a step is not a product bug: mention it with that step, and in the report.
 - "Enter valid data", "a date of birth", "an amount" without a value → propose a concrete value to confirm.
 - A step without an expected result → ask what to check, or offer "just check that no error appears". Don't
   invent pass criteria silently.
 - Preconditions you can't set up yourself (an account, an SMS code, a database record) → ask for them, or ask
   the tester to do it in the browser once it's open.
 - Credentials: ask the tester to type them only if needed. Never write passwords, tokens or one-time codes
-  into `results.json` or the reports: record them as `••••`.
+  into `results.json` or the reports: record them as `••••` - **including where they appear in the test case's
+  own step data** (an Xray step "jane@example.test / demo-only"), which you copy into `results.json`.
 
 Show the final step list back as a short numbered table (action · data · expected) and get a "go".
 
@@ -127,7 +132,9 @@ mkdir -p "$RUN/screenshots"
 ```
 
 In a git repository, keep `test-results/` out of version control (add it to `.gitignore` if it isn't there).
-Run every command from the project folder: `$RUN` is relative to it. Write `$RUN/results.json` in the shape
+Run every command from the project folder: `$RUN` is relative to it, and shell variables may not survive between
+your commands - write the path out in full if they don't. `tester` is the tester's name (`git config user.name`,
+or ask). Write `$RUN/results.json` in the shape
 documented at the top of `REPORT` (every step `status: "pending"`, `startedAt` = now). Update it after
 **every** step with `node REPORT step "$RUN" <n> status=<status> actual="…" …` (it also prints the progress
 line): it is both the progress source and the report source, and it lets you resume if the conversation is
@@ -218,7 +225,7 @@ that decides pass or fail.
 
 ## 6. Finish and report
 
-1. Set `finishedAt`, write `results.json`, then `node REPORT build "$RUN"`. It writes `report.md`,
+1. `node REPORT finish "$RUN"` sets `finishedAt` and builds the reports: `report.md`,
    `report.html` and `junit.xml` (one test case per step, screenshots as attachments).
 2. Close the browser unless the tester wants to keep inspecting: `npx playwright-cli -s=manual video-stop`
    (if recording) and `npx playwright-cli -s=manual close`.
@@ -226,7 +233,8 @@ that decides pass or fail.
    full paths of the report files. Report honestly: if something was blocked because you couldn't drive the
    UI (not a product bug), say so.
 4. Offer next steps: file a bug for failed steps (if Jira is connected, draft it and show it before creating),
-   or `cb-generate` to automate the passing flow. When the test case did not come from Xray (a file, a Jira
+   or `cb-generate` to automate the passing flow (only when no automated test is linked to the test case, see
+   section 1). When the test case did not come from Xray (a file, a Jira
    story, pasted text), also offer to save it as an Xray test with the steps as walked (the `cb-design` skill,
    section 5: `xray test create`, linked to the story when there is one), so it can be run and automated by key.
 

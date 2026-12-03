@@ -42,7 +42,8 @@ recommend the option that records it as an open question; never make up an expec
    user logs in to CloudBeat with `npx cloudbeat-cli login` themselves.
 4. **The project.** Read its README and `AGENTS.md` (or similar): the app's URL and test environments, the test
    data and accounts it uses, and **known issues or faults the app has on purpose** (a demo app that breaks
-   things deliberately, a feature behind a flag). You need them in sections 1a and 3.
+   things deliberately, a feature behind a flag). When faults follow a schedule, check which are active today
+   (compare their dates with today's date). You need all this in sections 1a and 3.
 
 ## 1. Get the story
 
@@ -69,9 +70,11 @@ it only describes behaviour, derive the rules and mark them *derived*.
 
 A story rarely starts from nothing: map what exists before designing anything, so nothing is designed twice.
 
-1. **Xray tests of the story:** `npx cloudbeat-cli --json xray test list --requirement <STORY>` lists the Xray
-   tests linked to it (any link; a Jira tool's "is tested by" links say the same). Read each one with
-   `npx cloudbeat-cli --json xray test get <KEY>`: its steps say which rules it covers.
+1. **Xray tests:** `npx cloudbeat-cli --json xray test list --requirement <STORY>` lists the Xray tests linked to
+   the story (any link; a Jira tool's "is tested by" links say the same). Also read the Xray tests whose keys the
+   project's automated tests carry (`@xray=<KEY>` …, step 2): one of them may cover the story without being
+   linked to it - then suggest linking it to the story in Jira ("tests") rather than designing a new one. Read
+   each with `npx cloudbeat-cli --json xray test get <KEY>`: its steps say which rules it covers.
 2. **Automated tests in this project.** Search the test code for:
    - the story key (`@jira=<STORY>`, `@jira:story=<STORY>`, comments) and the keys of the Xray tests from step 1
      (`@xray=<KEY>`, `@TEST_<KEY>`, `@CbLink`/`@CbXray`, `// oxygen-tags:`);
@@ -79,9 +82,10 @@ A story rarely starts from nothing: map what exists before designing anything, s
      names, steps, page objects and URLs (e.g. a checkout rule → tests that open `/checkout`, use the checkout
      page object or click "Place Order"). Read them: a test covers a rule only if it checks the rule's
      expected result, not if it merely passes through the page.
-3. **The coverage map.** One line per rule: the Xray tests that cover it, and the automated tests that cover it,
-   each marked *linked to Xray* (it carries an Xray key) or *not linked*. Show it to the user with the plan
-   (section 4); it is the most useful thing this skill gives a team with an existing suite.
+3. **The coverage map.** One line per rule: the Xray tests that cover it, and the automated tests that cover it
+   (several may each cover a part: list them all), each marked *linked to Xray* (it carries an Xray key) or *not
+   linked*, and what is not covered. Show it to the user with the rules in the question round (section 2) and
+   again with the plan (section 4); it is the most useful thing this skill gives a team with an existing suite.
 
 What the map decides:
 
@@ -91,21 +95,26 @@ What the map decides:
   automated test** (its steps and data, in the user's language), so Xray and the code describe the same check.
   After it is created, offer to link the automated test to it (add `@xray=<NEW KEY>` or the framework's link):
   that is a code change, so only on the user's "yes", and it changes nothing else in the test.
-- **Partly covered** (an automated test checks some of the rule) → design the missing part, and say which
-  existing test it would extend when it is automated.
+- **Partly covered** (automated tests check some of the rule) → design **one Xray test for the whole rule**: the
+  steps the closest automated test already does (written from it), then the missing steps. Its description
+  names that test as the one to extend when it is automated, and the other partial tests as related. Xray then
+  covers the whole rule, and the automated test can be extended and linked to it.
 - **Not covered** → design it (section 2).
 
 ## 2. Analyse the gaps
 
-1. **Find what the story leaves open**, for the rules you will design tests for:
+1. **Find what the story leaves open**, for every rule you will write an Xray test for (including the ones
+   written from an automated test: writing them down can show a gap the automated test never had to decide):
    - an undefined boundary ("from 50" - is 50.00 included?);
    - missing negative behaviour (an invalid code, an empty cart, no permission?);
    - roles, devices, languages or currencies the story doesn't mention;
    - data the tests need (accounts, products, amounts) and where it comes from - **prefer the data the
      existing tests use** (their accounts, products, config), so manual and automated tests agree.
-2. **Ask in one round** (see "Asking the user"): the gap questions, plus **"Check the drafts against the app in
-   a browser before creating them?"** (`Yes, check them` · `No, create them from the story`), saying what the
-   check does to the app (section 3).
+2. **Ask in one round** (see "Asking the user"), after showing the rules and the coverage map: the gap
+   questions, plus **"Check the drafts against the app in a browser before creating them?"** with the
+   environment to use as the options (the project's configured one, recommended; another one the README names;
+   `No, create them from the story`), saying what the check does to the app (section 3) and which faults are
+   active there today.
 3. **Plan the tests** for the uncovered and partly covered rules. One test per rule or behaviour, independent of
    each other:
    - the main flow of each rule (a positive test);
@@ -113,6 +122,10 @@ What the map decides:
    - the negative cases the story implies;
    - a test only when it can fail for a reason the others (and the existing tests) don't cover. Say so when the
      story needs fewer tests than the user expects.
+
+   **Open questions in steps.** A step whose expected result the story leaves undecided checks what can be
+   checked now and names the question: *"A confirmation shows the order number and "It ships" followed by a
+   weekday (open: which day? see the description)"*. The description lists the open question.
 
    **Data tables.** When several tests share the same steps with different values, make one test with a
    **Data** table in its description. Name the columns in `lower_snake_case` and refer to them in the steps as
@@ -129,11 +142,21 @@ Walk each planned test with **playwright-cli** in a visible browser, the way `cb
 (`npx playwright-cli -s=design open <url> --headed`, `snapshot`, act, `screenshot`):
 
 - Replace vague words with what the app really shows: the button's label, the field's name, the exact message.
+  Messages the **browser** shows (Chrome's "Please fill out this field.") differ by browser and language: write
+  "the browser marks <field> as required", not the text.
 - **Data tables:** walk one representative row; walk every row only when the rows expect different outcomes
-  (invalid inputs, boundaries).
+  (invalid inputs, boundaries). **Reset the preconditions before each row** (sign in, refill the cart…) and check
+  you are on the expected page before acting: a row that changed the state (an order placed, a cart emptied)
+  silently turns the next row into a test of something else.
+- **Stop early when walking creates data:** once one row shows that the app differs from the story (it accepts
+  what it should refuse), don't walk the other rows of that test; one is enough to report the difference. A test
+  whose walk would only repeat an already walked flow and create more data can stay unwalked: mark it *not
+  walked* in the overview and say why.
 - **Before calling anything a difference, rule out the environment:** a 5xx page, a timeout or an outage is not
   the story's behaviour - retry once; and check the project notes (section 0.4) for faults or renamed elements
-  the app has **on purpose**. Those keep the story's expected result and are not reported as differences.
+  the app has **on purpose**. Those keep the story's expected result and are not reported as differences; when
+  one is active now, say so in the affected test's description ("fails on <environment> while <fault> is
+  active, until <date>"), so nobody files it as a bug.
 - **When the app differs from the story** (a message that never shows, a missing option, a different
   threshold), don't quietly write the test to match the app. Collect it for section 4: is the app wrong (keep
   the story's expected result: the test will fail until it is fixed, and that is the point), or is the story out
@@ -148,9 +171,9 @@ leaves, or suggest adding it to the ignore file.
 In this order, because the answers can change the drafts:
 
 1. **The coverage map** (section 1a).
-2. **Differences between the app and the story** (section 3), each as a question: app wrong or story out of
-   date? Recommend "app wrong" unless the project notes or the user say the story is outdated. Wait for the
-   answers and update the drafts.
+2. **Differences between the app and the story** (section 3), each as a question with the draft it affects
+   (its summary and the steps in question): app wrong or story out of date? Recommend "app wrong" unless the
+   project notes or the user say the story is outdated. Wait for the answers and update the drafts.
 3. **The open questions** still recorded in the drafts.
 4. **The drafts:** a short overview, then each test in full:
 
@@ -161,19 +184,25 @@ Rule 1  covered: Xray SHOP-120; automated "Cart below €50 pays shipping" (@xra
 Rule 2  automated only: "Free shipping on a €75 cart" (not linked) → new test 1, written from it
 Rule 3  not covered → new tests 2, 3
 
-1. Cart from €50 ships free (from the automated test)   rule 2   3 steps
-2. Free shipping is kept after removing an item         rule 3   4 steps   checked in the app
-3. Shipping returns when the cart drops below €50      rule 3   4 steps   checked in the app
+1. Cart from €50 ships free (from the automated test)   rule 2   3 steps   checked in the app
+2. Free shipping is kept after removing an item         rule 3   4 steps   app differs: fails until fixed
+3. Shipping returns when the cart drops below €50      rule 3   4 steps   not walked (would place orders)
 ```
+
+   The last column says how each test was checked: *checked in the app*, *app differs: fails until fixed* (the
+   user said the app is wrong; the description says since when), *not walked* (and why), or *fails on
+   <environment> until <date>* (a planned fault).
 
    Each test: **summary** (one line, says what is verified), **description** (the rule it verifies,
    preconditions, a Data table if any, open questions, and "Written from the automated test <name>" where that
    applies), **steps** (action · data · expected). Steps are written for a person: one action each, concrete
    data, an observable expected result.
 
-5. **Which to create:** `All of them` · `Some of them (I'll give the numbers)` · `Change something first`.
-   Then the Jira project (default: the story's) and the labels: offer the labels the story's Xray tests (section
-   1a) already use, else none; never invent a scheme.
+5. **Which to create**, in one round: `All of them` · `Some of them (I'll give the numbers)` · `Change something
+   first`; the Jira project (default: the story's); the labels - offer the labels the story's Xray tests (section
+   1a) use, else the ones the project's other Xray tests use (those its automated tests link to), else none;
+   never invent a scheme; and for each test written from an automated test, whether to link that automated
+   test to the new key afterwards (section 5).
 
 **Create nothing before this "go".**
 
@@ -187,6 +216,7 @@ For each approved test, write it to `test-results/xray-design/<STORY or name>/<n
   "description": "Rule 2: orders from €50 ship free; €50.00 itself is included (confirmed by the PO).",
   "labels": ["checkout"],
   "requirement": "SHOP-87",
+  "jiraProject": "SHOP",
   "steps": [
     { "action": "Add products to the cart", "data": "Total €50.00", "expected": "The cart total is €50.00" },
     { "action": "Open the cart", "expected": "Shipping shows \"Free\"" }
@@ -194,7 +224,12 @@ For each approved test, write it to `test-results/xray-design/<STORY or name>/<n
 }
 ```
 
-and create it:
+A Data table goes into the description as plain pipe rows, header first (`| card_number |`, then one line per
+row): it reads the same in Jira and in `xray test get`. Leave out notes that go stale in a lasting test (a
+fault's end date, "today"): say "at scheduled times" or name the setting instead.
+
+Check them all first with `--dry-run` (it validates the file and prints the test, creating nothing), then create
+each one:
 
 ```bash
 npx cloudbeat-cli --json xray test create --file test-results/xray-design/SHOP-87/1.json --project "<name>"
@@ -215,7 +250,9 @@ npx cloudbeat-cli --json xray test create --file test-results/xray-design/SHOP-8
 
 **Link the automated tests the new tests were written from** (section 1a), if the user agreed: add the new key
 with the framework's Xray link to that test only (in Cucumber, `@xray=<KEY>` on the scenario), change nothing
-else, and run that test once locally to show it still passes. CloudBeat then reports its results to the new
+else, and run that one test locally to show it still passes (the project's own way; in Cucumber
+`npx cucumber-js --tags "@xray=<KEY>"` or `--name "<scenario>"`; the `cb-generate` framework guides list the
+command per framework). Don't commit: the user reviews the change. CloudBeat then reports its results to the new
 Xray test.
 
 ## 6. Report and next steps
@@ -223,6 +260,11 @@ Xray test.
 A table of what was created: key (as a link), summary, steps, linked to, written from (automated test), warnings.
 Then the updated coverage map, the questions still open, the tests not created, and the automated tests you
 linked.
+
+The open questions and the app-vs-story differences now live in the tests' descriptions, where they are easy to
+lose: offer to put them on the story (a comment listing them, through the user's Jira tool, or as text to paste),
+and for each difference answered "app wrong", to file it as a bug (drafted for the user to file, or through
+their Jira tool after they approve the text).
 
 Offer, without doing them unasked:
 

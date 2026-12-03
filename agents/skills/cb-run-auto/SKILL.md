@@ -22,10 +22,13 @@ test(s) linked to it:
      `xray:plan=` / `xray:exec=`, which name a Test Plan or Execution).
 
 - Found: run that test (by its name, locally or on CloudBeat: sections 1-3) and say which one it is.
-- Not found by its key: read the Xray test (`cb --json xray test get <KEY>`) and look for a test with the same name
-  or flow (its summary, the pages and actions of its steps). One that looks like it covers it → say so ("<test
-  name> looks like it covers <KEY> but isn't linked"), offer to run that test, and to link it with the
-  `cb-generate` skill so CloudBeat reports its results to <KEY>.
+- Not found by its key: read the Xray test (`cb --json xray test get <KEY> --project "<name>"`; the project as in
+  section 3 step 2) and look for a test with the same name or flow (its summary, the pages and actions of its
+  steps). One that looks like it covers it → say so ("<test name> looks like it covers <KEY> but isn't linked"),
+  and **how much**: which of the Xray test's expected results it checks and which it doesn't - a pass then says
+  nothing about the ones it doesn't. Say what running it does to the app (it places an order, sends a form…).
+  Ask in one message whether to run it and where (section 1), and offer to link it - or extend it with the
+  missing checks - with the `cb-generate` skill, so CloudBeat reports its results to <KEY>.
 - Nothing close: say the Xray test isn't automated in this project, and offer to walk through it by hand in a
   browser (the `cb-run-manual` skill) or to automate it (the `cb-generate` skill).
 
@@ -39,8 +42,15 @@ account exports results).
 
 Use the project's own way: its `package.json` scripts, README, or the framework's runner. The framework guides of
 the `cb-generate` skill (its `frameworks/` folder) list the command for one test, e.g. for Playwright +
-Cucumber `npx cucumber-js features/<file>.feature --name "<scenario name>"`. Report the pass/fail counts and the
-failures, with the failing step and error.
+Cucumber `npx cucumber-js features/<file>.feature --name "^<scenario name>$"` (a regular expression: anchor it
+and escape `( ) . ? + *`, or longer names containing it run too). Headed or headless follows the project's own
+setting (its config or README; e.g. `HEADLESS=1`). Report the pass/fail counts and the failures, with the failing
+step and error, and the path of the report the run wrote (the project's reporter settings say where; it may be
+overwritten by the next run).
+
+**A failure can be planned:** the project's README or `AGENTS.md` may describe faults the app has on purpose
+(some demo and test environments break things on a schedule; compare its dates with today). When a failure
+matches one, say so instead of calling it a product bug.
 
 ## 3. Run on CloudBeat
 

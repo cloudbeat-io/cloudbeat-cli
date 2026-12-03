@@ -116,18 +116,26 @@ Xray, Jira or CloudBeat credentials in the chat.**
    - **Linked:** search for the Xray key (`@xray=<KEY>`, `@TEST_<KEY>` and the framework's other link forms).
      Found → tell the user, and stop unless they want it changed.
    - **Not linked, same behaviour:** look for tests with the same name or flow - the Xray summary, the pages,
-     actions and checks of its steps (e.g. a test that opens checkout and places an order). An Xray test whose
-     description says "Written from the automated test <name>" (the `cb-design` skill writes that) names it.
+     actions and checks of its steps (e.g. a test that opens checkout and places an order). An Xray description
+     that names an automated test ("Written from the automated test <name>", "when automated, it extends <name>",
+     as the `cb-design` skill writes) points at the candidate.
      Read the candidates: a test covers the Xray test when it does its steps and checks its expected results.
    - **Covers it fully** → recommend **linking** it instead of writing a new test: add the Xray link to that test
      (in Cucumber, `@xray=<KEY>` on the scenario), change nothing else, run it once. Its name stays, so its
      history in CloudBeat continues.
    - **Covers part of it** → recommend **extending** it: add the missing steps and checks, and the link.
-     Renaming it starts a new history in CloudBeat, so keep its name unless the user wants a new one.
+     Renaming it starts a new history in CloudBeat, so keep its name unless the user wants a new one. Say what
+     else changes: its runs now check more (and may fail where they passed), and a step you split or change is
+     shared by every test that uses it.
    - **Nothing close** → a new test.
 
-   Ask with these options, your recommendation first: `Link <test>` / `Extend <test>` · `Write a new test`.
-6. **Find the gaps before opening the browser, and ask about all of them in one message:**
+   Ask with these options, your recommendation first: `Link <test>` / `Extend <test>` · `Write a new test`, **in
+   the same round as the gap questions of step 6** (phrase those for your recommended choice), so the user
+   answers once.
+6. **Find the gaps before opening the browser, and ask about all of them in one message.** Read the
+   description too: preconditions and open questions written there (a test designed with `cb-design` has
+   "Precondition: …" and "Open questions" in its description, not only in `preconditions[]`) are part of the
+   test. An open question becomes a gap: check what can be checked now and say what is left open.
    - no start URL → offer the project's base URL (a hardcoded URL in the Xray steps is replaced by it);
    - vague data ("a few bags", "valid data", "any product") → propose concrete values to confirm;
    - a step without an expected result, or a vague one ("the cart updates") → ask what to check;
@@ -202,7 +210,7 @@ label, CSS); the guide says how.
 
 **From an Xray test case**, also:
 
-- Test name = the Xray `summary`. Link it to the Xray test with the framework's **Xray link** (see the guide;
+- A new test's name = the Xray `summary` (an extended test keeps its name, section 2a.5). Link it to the Xray test with the framework's **Xray link** (see the guide;
   in Cucumber, `@xray=<KEY>`): when it runs on CloudBeat, its result is reported to that Xray test if the
   account's Xray integration exports results.
 - `preconditions` → the shared setup (a `Background:`, a fixture, a before-hook) when they hold for every test
@@ -211,7 +219,9 @@ label, CSS); the guide says how.
   e.g. "sign in", reusing an existing one if there is one. Keep their expected results: add an assertion for each
   one the action doesn't already check itself (e.g. "Then I am greeted by name" after "I sign in").
 - `action` + `data` → actions with the data as parameters; `expected` → assertions. Don't drop an expected
-  result: if it can't be checked, say so.
+  result: if it can't be checked, say so. Expected results in the middle of the flow become checks in the middle
+  of the test (in Gherkin `Then … When … Then`, or `And` after a `When`), even if the project's other tests only
+  check at the end.
 - `${name}` in a step's action or data is a dataset parameter: it becomes the Examples column `<name>` (or the
   framework's parameter), not literal text.
 - `parameters` with values → a data-driven test (a Cucumber `Scenario Outline` with `Examples:`, a

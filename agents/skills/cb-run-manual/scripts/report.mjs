@@ -6,6 +6,7 @@
 //                                       update step <n> in results.json (e.g. status=passed actual="..."
 //                                       screenshot=screenshots/step-01.png durationMs=1200), then print progress
 //   node report.mjs build <runDir>      write report.md, report.html and junit.xml into <runDir>
+//   node report.mjs finish <runDir>     set finishedAt to now, then build
 //
 // results.json shape (written and updated by the agent during the run):
 // {
@@ -23,11 +24,15 @@ import path from 'node:path';
 
 const [cmd, runDir, ...rest] = process.argv.slice(2);
 if (!cmd || !runDir) {
-    console.error('usage: report.mjs <progress|step|build> <runDir>');
+    console.error('usage: report.mjs <progress|step|build|finish> <runDir>');
     process.exit(2);
 }
 const resultsFile = path.join(runDir, 'results.json');
 const run = JSON.parse(fs.readFileSync(resultsFile, 'utf8'));
+if (cmd === 'finish') {
+    run.finishedAt = new Date().toISOString();
+    fs.writeFileSync(resultsFile, JSON.stringify(run, null, 2) + '\n');
+}
 
 if (cmd === 'step') {
     const [n, ...pairs] = rest;
@@ -73,7 +78,7 @@ if (cmd === 'progress' || cmd === 'step') {
     process.exit(0);
 }
 
-if (cmd !== 'build') {
+if (cmd !== 'build' && cmd !== 'finish') {
     console.error(`unknown command: ${cmd}`);
     process.exit(2);
 }
