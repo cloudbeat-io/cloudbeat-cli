@@ -162,6 +162,10 @@ Xray, Jira or CloudBeat credentials in the chat.**
 With the tool the guide names. The commands below are playwright-cli's; a guide with its own tool (Oxygen) gives
 its equivalents, and the rules after the commands apply to every tool.
 
+**Steps with side effects** (placing an order, registering a user, sending a message) act on the real app:
+walk them once, in the project's test environment, and say what you created. The finished test will do the
+same on every run: mention it when you hand it over.
+
 Use a named session so you don't collide with anything else the user has open:
 
 ```bash
@@ -236,9 +240,11 @@ Follow the conventions found in section 1, and the framework guide where the pro
 are for **the code you add or change**: follow the project's structure (one page object per file, or several
 in one file, as it does), and don't document or refactor existing code you don't otherwise touch.
 
-- **A page object (or the project's equivalent) for every page the flow touches.** Extend an existing one
-  rather than creating a second class for the same page.
-- **All locators live in page objects**; tests and steps call business-level methods and assert.
+- **A page object (or the project's equivalent) for every page the flow touches**, grouped the way the project
+  groups them (a class that already covers that page or area gets the new members; no second class for the
+  same page).
+- **All locators live in page objects**; tests and steps call business-level methods and assert (on what those
+  methods or the project's page-object fields return, as the project's existing steps do).
 - **No assertions in page objects.** They may wait for the state they produce, but don't decide pass or fail.
 - **Every page object, locator and method gets a short documentation comment** from the notes taken while
   recording: what the element is and where it sits; what an action does and what visibly happens; what a read
@@ -252,13 +258,17 @@ in one file, as it does), and don't document or refactor existing code you don't
 
 Run what the guide's **Verify** section lists: compile or type-check, check no locators leaked out of page
 objects, and run the new test. If you changed existing steps, page objects or helpers, also run the existing
-tests that use them. If it fails, reopen a browser session at that point, inspect
+tests that use them. A failure there is yours only if your change caused it: check the project's notes on
+planned faults and known issues (section 1), and if still unsure, run that test on the unchanged code
+(`git stash`, run, `git stash pop`) before reporting it as a regression or as an existing failure. If your test
+fails, reopen a browser session at that point, inspect
 the page (`snapshot`), fix the page object, and run again. Report the final pass or fail honestly; never
 weaken an assertion to make a test pass.
 
 ## 7. Clean up
 
-Delete the recording file once converted, make sure no browser sessions of yours are left running
+Delete the recording file once converted (if the recorder wrote one), the reports the test runs wrote when the
+project ignores them (e.g. `reports/`) or leave them where the project keeps them, make sure no browser sessions of yours are left running
 (`npx playwright-cli list`; Oxygen: `oxygen session list`, and close only your own session ids), and delete
 Xray attachments downloaded to `test-results/xray/<KEY>/`. playwright-cli keeps snapshots and console logs in
 `.playwright-cli/` in the project, Oxygen sessions page sources and screenshots in `.cb-attachments/`: delete
