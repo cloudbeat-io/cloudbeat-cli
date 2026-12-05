@@ -74,13 +74,15 @@ which files to read.
    that ran. Look at the screenshots: you can read images. Screenshots missing (left out of the export, or never
    taken)? The trace has a screenshot and the page's HTML for every action; a video can be turned into frames with
    `ffmpeg`, if installed.
-2. **The code that ran.** For an export, compare with the local copy: an uploaded project (its file name and upload
-   time) or a Git commit. If the failing code is no longer there, the failure may already be fixed: say so before
-   changing anything.
+2. **The code that ran.** For an export, PROMPT.md says whether the local copy is the code that ran: the CLI compares
+   the local files with the list of files CloudBeat ran (or, for older exports, the Git commit). Run the CLI in the
+   project's root folder. Files that changed since: if the failing code is no longer there, the failure may already
+   be fixed - say so before changing anything.
 3. **Plan.** Show the user the root cause and the planned change (files and diff) and wait for approval before
    editing. If PROMPT.md has an *Optimization* section, include it in the same change: replace each explicit sleep
    with a wait for the element or condition, and lower each listed timeout to the suggested value - with the
-   evidence (e.g. "succeeds within 2.5 s in 7 runs, timeout 30 s → 5 s"). Do not change what the test checks.
+   evidence (e.g. "succeeds within 2.5 s in 7 runs, timeout 30 s → 5 s"). A *Timeout failures* item needs no
+   change of its own: fixing the failure removes it. Do not change what the test checks.
 4. **Not a test problem?** If the evidence points to a product defect, or only to the environment, change nothing:
    explain the evidence and stop. A **regressed** test is a product defect by default (it passed before and now
    fails the same way every run): only change it if the evidence shows the application changed on purpose.

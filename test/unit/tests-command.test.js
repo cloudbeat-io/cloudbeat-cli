@@ -182,6 +182,29 @@ describe('fix bundle documents', () => {
         assert.doesNotMatch(running, /tests unquarantine/);
     });
 
+    it('says which time zone the times are in', () => {
+        const { utcOffsetLabel } = require('../../build/lib/timeZone');
+        assert.strictEqual(utcOffsetLabel({ getTimezoneOffset: () => 0 }), 'UTC');
+        assert.strictEqual(utcOffsetLabel({ getTimezoneOffset: () => -60 }), 'UTC+1');
+        assert.strictEqual(utcOffsetLabel({ getTimezoneOffset: () => 210 }), 'UTC-3:30');
+        const md = th.buildPromptMarkdown(ctx, { dir: 'out/x', files: [], now: NOW });
+        assert.match(md, /Times are this machine's local time \(UTC[^)]*\); times in JSON files and export file names are UTC\./);
+        assert.match(th.buildContextMarkdown(ctx, [], NOW), /Times are this machine's local time/);
+    });
+
+    it('a timeout failure is one line: fixing the failure removes the wait', () => {
+        const { optimizationLines } = require('../../build/lib/testOptimize');
+        const lines = optimizationLines([{
+            caseId: 1, kind: 'timeout-failures', stepName: 'Click getByRole(\'button\')', currentMs: 10000, savingMsPerRun: 10000, runs: 3,
+            title: '3 timeout failures at the full 10 s timeout', detail: 'Each of these failures waited the whole timeout',
+            evidence: { failures: 3, timeout: '10 s' },
+        }], true);
+        assert.deepStrictEqual(lines, [
+            '- **Timeout failures** · step `Click getByRole(\'button\')`: 3 failures waited the full 10 s timeout (~10 s per run)',
+            '  - To do: nothing separate - fixing the failure removes this wait; do not lower the timeout for it',
+        ]);
+    });
+
     it('PROMPT.md names screenshots in any format, and says when there is no passing one', () => {
         const jpg = [{ path: 'context.md', description: '' }, { path: 'screenshots/error.jpg', description: '' }];
         const md = th.buildPromptMarkdown(ctx, { dir: 'out/x', files: jpg, now: NOW });

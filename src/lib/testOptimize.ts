@@ -190,7 +190,7 @@ export const formatEvidence = (evidence?: { [key: string]: any } | null) => {
 const OPTIMIZE_ADVICE: { [kind: string]: string } = {
     'sleep': 'replace the explicit sleep with a wait for the element or condition it is waiting for',
     'long-timeout': 'lower the timeout to the suggested value',
-    'timeout-failures': 'each failure waits for the full timeout; fixing the failure removes that cost',
+    'timeout-failures': 'nothing separate - fixing the failure removes this wait; do not lower the timeout for it',
     'slow': 'much slower than the other tests of the project; for information - do not restructure the test as part of this fix',
     'slower': 'slower than it used to be; for information - mention it to the user, the cause may be in the application',
 };
@@ -206,6 +206,16 @@ const optimizationHeadline = (o: IOptimizeItem) => {
 export const optimizationLines = (items: IOptimizeItem[], withAdvice: boolean) => {
     const lines: string[] = [];
     items.forEach(o => {
+        if (o.kind === 'timeout-failures') {
+            // the failure itself: one line says it all (CloudBeat's title and detail repeat the headline)
+            const failures = Number(o.evidence?.failures) || o.runs || 0;
+            const step = o.stepName ? ` · step \`${o.stepName}\`` : '';
+            lines.push(`- **${formatOptimizeKind(o.kind)}**${step}: ${failures ? `${failures} failure${failures === 1 ? '' : 's'}` : 'failures'} waited the full ${formatMs(o.currentMs)} timeout${o.savingMsPerRun && o.savingMsPerRun > 0 ? ` (~${formatMs(o.savingMsPerRun)} per run)` : ''}`);
+            if (withAdvice) {
+                lines.push(`  - To do: ${OPTIMIZE_ADVICE[o.kind]}`);
+            }
+            return;
+        }
         lines.push(`- ${optimizationHeadline(o)}`);
         if (o.title) {
             lines.push(`  - ${o.title}`);
