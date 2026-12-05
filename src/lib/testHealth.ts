@@ -382,10 +382,13 @@ const classificationLine = (item: ITestHealthItem) => {
     return `${item.reason || 'no reason recorded'}${source}`;
 };
 
+// an exported failure of a test Test Health has not flagged (yet): no "Healthy" next to a failure
+const notFlagged = (item: ITestHealthItem) => item.status === 'none' && (!item.handling || item.handling === 'running');
+
 export const buildContextMarkdown = (ctx: IFixContext, files: IBundleFile[], now = new Date(), offline?: IOfflineInfo) => {
     const { item } = ctx;
     const failure = ctx.failure || {};
-    const health = !offline || offline.hasHealth;
+    const health = !offline || (offline.hasHealth && !notFlagged(item));
     const lines: string[] = [];
     lines.push(`# ${item.caseName}`, '');
     lines.push(offline
@@ -537,7 +540,7 @@ export const buildPromptMarkdown = (ctx: IFixContext, { dir, files, now = new Da
     const has = (p: string) => files.some(f => f.path === p);
     const locations = findSourceLocations(failure);
     const action = followUpAction(item);
-    const health = !offline || offline.hasHealth;
+    const health = !offline || (offline.hasHealth && !notFlagged(item));
     const lines: string[] = [];
 
     lines.push(`# Fix the failing test: ${item.caseName}`, '');
@@ -568,7 +571,7 @@ export const buildPromptMarkdown = (ctx: IFixContext, { dir, files, now = new Da
         lines.push(`- Failed step: ${failure.failedStep}`);
     }
     lines.push(`- History: ${summarizeHistory(ctx, now).text}${offline?.sameErrorAsPreviousRun ? '; the previous run failed with the same error' : ''}`);
-    lines.push('', STATUS_GUIDANCE[item.status] || '', '');
+    lines.push('', ...(STATUS_GUIDANCE[item.status] ? [STATUS_GUIDANCE[item.status], ''] : []));
 
     const code = codeLines(offline?.code, now);
     if (code.length || offline?.codeWarning) {
@@ -628,7 +631,7 @@ export const buildPromptMarkdown = (ctx: IFixContext, { dir, files, now = new Da
         step('As part of the same fix, apply the **Optimization** items above: replace each explicit sleep with a wait for the element or condition it stands in for (e.g. Playwright `await expect(locator).toBeVisible()`, `page.waitForResponse(...)`, Selenium `WebDriverWait`), and lower each listed timeout to the suggested value - the evidence shows successful runs finish well below it. Keep what the test checks unchanged; if a sleep or timeout turns out to be needed (the evidence does not cover a case you can see in the code), keep it and tell the user why.');
     }
     step('If the evidence shows a real product defect - the application is wrong, not the test - **stop**: do not change the test. Explain the evidence to the user, and suggest marking the failure as a defect in CloudBeat.');
-    step(`Run the test locally with the project's usual command, filtered to this test (e.g. Playwright: \`npx playwright test <file> -g "${leaf}"\`; pytest: \`pytest <file> -k "<name>"\`; Maven: \`mvn test -Dtest=<Class>#<method>\`).${item.status === 'flaky' ? ' As it is flaky, run it several times (e.g. Playwright `--repeat-each 5`).' : ''} Repeat until it passes.`);
+    step(`Run the test locally with the project's usual command, filtered to this test (e.g. Playwright: \`npx playwright test <file> -g "${leaf}"\`; CucumberJS: \`npx cucumber-js --name "${leaf}"\`; pytest: \`pytest <file> -k "<name>"\`; Maven: \`mvn test -Dtest=<Class>#<method>\`).${item.status === 'flaky' ? ' As it is flaky, run it several times (e.g. Playwright `--repeat-each 5`).' : ''} Repeat until it passes.`);
     const summarize = actionable.length
         ? 'summarize the change for the user, including the optimizations applied and the run time they save'
         : 'summarize the change for the user';

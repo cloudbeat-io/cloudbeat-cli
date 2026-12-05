@@ -90,7 +90,7 @@ describe('zip reader', () => {
 describe('failure exports', () => {
     it('parses export file names', () => {
         assert.deepStrictEqual(fe.parseExportFileName(ZIP_NAME), {
-            name: ZIP_NAME, time: '2026-12-04T01:30:00Z', project: 'Brewline-Shop', test: 'Nightly-regression', resultId: 3027551,
+            name: ZIP_NAME, time: '2026-12-04T01:30:00Z', project: 'Brewline-Shop', run: 'Nightly-regression', resultId: 3027551,
         });
         assert.deepStrictEqual(fe.parseExportFileName('notes.cb-failures.zip'), { name: 'notes.cb-failures.zip' });
     });
@@ -261,6 +261,22 @@ describe('tests fix --from', () => {
         const only = await cli(['--json', 'tests', 'fix', '--from', dir, '--out', 'x']);
         assert.strictEqual(only.code, 0, only.stdout + only.stderr);
         assert.ok(only.json.dir.endsWith(path.join('x', 'checkout-apply-promo-code')));
+    });
+
+    it('does not call a test Test Health has not flagged "Healthy"', async () => {
+        const dir = path.join(tmpDir, 'not-flagged');
+        await extractAll(ZIP, dir);
+        const file = path.join(dir, 'tests', '01_checkout-apply-promo-code', 'failure.json');
+        const ctx = JSON.parse(fs.readFileSync(file, 'utf8'));
+        Object.assign(ctx.item, { status: 'none', handling: 'running', statusSince: null, reason: null });
+        fs.writeFileSync(file, JSON.stringify(ctx));
+        const r = await cli(['--json', 'tests', 'fix', '--from', dir, 'promo', '--out', 'nf']);
+        assert.strictEqual(r.code, 0, r.stdout + r.stderr);
+        const prompt = fs.readFileSync(r.json.prompt, 'utf8');
+        assert.doesNotMatch(prompt, /Healthy|classification/);
+        assert.match(prompt, /This test failed in a CloudBeat run \(result #3027551/);
+        assert.doesNotMatch(prompt, /\n\n\n/);
+        assert.doesNotMatch(fs.readFileSync(r.json.context, 'utf8'), /Status: Healthy/);
     });
 
     it('reports what it cannot find', async () => {
