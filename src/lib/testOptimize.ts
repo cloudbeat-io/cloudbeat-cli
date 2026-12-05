@@ -210,7 +210,9 @@ export const optimizationLines = (items: IOptimizeItem[], withAdvice: boolean) =
             // the failure itself: one line says it all (CloudBeat's title and detail repeat the headline)
             const failures = Number(o.evidence?.failures) || o.runs || 0;
             const step = o.stepName ? ` · step \`${o.stepName}\`` : '';
-            lines.push(`- **${formatOptimizeKind(o.kind)}**${step}: ${failures ? `${failures} failure${failures === 1 ? '' : 's'}` : 'failures'} waited the full ${formatMs(o.currentMs)} timeout${o.savingMsPerRun && o.savingMsPerRun > 0 ? ` (~${formatMs(o.savingMsPerRun)} per run)` : ''}`);
+            // the window CloudBeat counted in, so the count can be checked against the history
+            const window = o.runs ? ` in the last ${o.runs} run${o.runs === 1 ? '' : 's'}` : '';
+            lines.push(`- **${formatOptimizeKind(o.kind)}**${step}: ${failures ? `${failures} failure${failures === 1 ? '' : 's'}` : 'failures'}${window} waited the full ${formatMs(o.currentMs)} timeout${o.savingMsPerRun && o.savingMsPerRun > 0 ? ` (~${formatMs(o.savingMsPerRun)} per run)` : ''}`);
             if (withAdvice) {
                 lines.push(`  - To do: ${OPTIMIZE_ADVICE[o.kind]}`);
             }

@@ -35,6 +35,8 @@ export interface IExportFailure {
     failedStep?: string | null;
     healthStatus?: string | null;
     healthReason?: string | null;
+    // when Test Health set the status (and wrote its reason)
+    healthSince?: string | null;
     failureReason?: string | null;
     sameErrorAsPreviousRun?: boolean | null;
     files?: string[];
@@ -183,6 +185,8 @@ export interface IExportFile {
     // the suite, case or monitor that ran
     run?: string;
     resultId?: number;
+    // from run.json, when the listing read it
+    failedTests?: number;
 }
 
 const FILE_NAME = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z_([^_]*)_(.*)_r(\d+)\.cb-failures\.zip$/i;

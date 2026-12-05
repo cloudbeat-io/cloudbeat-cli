@@ -74,7 +74,7 @@ cloudbeat-cli project status <projectNameOrId>
 `project sync` without `--dir`/`--file` triggers Git synchronization.
 
 ### Test Health: fix broken tests with your own AI agent
-CloudBeat Test Health classifies failing tests as broken, flaky or environment related, and can quarantine or mute them. These commands bring that into your IDE. CloudBeat does not call any AI for this - the failure context is downloaded for the AI coding agent you already use locally (Claude Code, Codex, Gemini CLI, GitHub Copilot).
+CloudBeat Test Health classifies failing tests as broken, flaky or environment related, and can quarantine or mute them. These commands bring that into your IDE. CloudBeat does not fix the tests itself - the failure context is downloaded for the AI coding agent you already use locally (Claude Code, Codex, Gemini CLI, GitHub Copilot).
 ```console
 cloudbeat-cli tests broken [--project <name>] [--flaky] [--environment] [--all]
 cloudbeat-cli tests fix <test> [--project <name>] [--out <dir>] [--agent claude|codex|gemini|copilot]

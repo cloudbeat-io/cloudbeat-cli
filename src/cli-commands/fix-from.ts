@@ -6,6 +6,7 @@ import {
     testFiles,
 } from '../lib/failuresExport';
 import { headCommit } from '../lib/git';
+import { listProjectFiles, localLocations } from '../lib/localPaths';
 import * as out from '../lib/output';
 import {
     buildContextMarkdown, buildPromptMarkdown, createStyle, formatDayTime, formatStatus, IBundleFile, IFixContext, IOfflineInfo, IStyle,
@@ -79,6 +80,22 @@ export const fixFrom = async (test: string | undefined, opts: IFixFromOptions) =
 
 // --- the export folder ------------------------------------------------------------------------------
 
+// the names in a file name are made safe for file systems ("Brewline-Shop-(Playwright)"): take the real ones from run.json
+const withRunNames = (e: IExportFile): IExportFile => {
+    let source: IExportSource | undefined;
+    try {
+        source = openExport(e.file);
+        const run = readRun(source);
+        return { ...e, project: run.project?.name || e.project, run: run.suite?.name || run.case?.name || e.run, failedTests: run.failures.length };
+    }
+    catch (err) {
+        return e;
+    }
+    finally {
+        source?.close();
+    }
+};
+
 const listFolder = (dir: string, project?: string) => {
     let exports: IExportFile[];
     try {
@@ -92,12 +109,13 @@ const listFolder = (dir: string, project?: string) => {
     if (!exports.length) {
         return out.success({ folder: dir, exports }, `No CloudBeat failure exports (*.cb-failures.zip) in ${display}${project ? ` for project "${project}"` : ''}.`);
     }
+    exports = [...exports.slice(0, MAX_LISTED).map(withRunNames), ...exports.slice(MAX_LISTED)];
     const shown = exports.slice(0, MAX_LISTED);
     const lines = [st.bold(`Failure exports in ${display}, newest first${exports.length > shown.length ? ` (${shown.length} of ${exports.length})` : ''}:`)];
     const projectWidth = Math.min(30, Math.max(...shown.map(e => (e.project || '').length)));
     const testWidth = Math.min(40, Math.max(...shown.map(e => (e.run || '').length)));
     shown.forEach(e => lines.push(e.time
-        ? `  ${formatDayTime(e.time).padEnd(17)} ${(e.project || '').padEnd(projectWidth)}  ${(e.run || '').padEnd(testWidth)}  ${st.dim(`#${e.resultId ?? ''}`)}`
+        ? `  ${formatDayTime(e.time).padEnd(17)} ${(e.project || '').padEnd(projectWidth)}  ${(e.run || '').padEnd(testWidth)}  ${st.dim(`#${e.resultId ?? ''}${e.failedTests !== undefined ? ` · ${e.failedTests} failed` : ''}`)}`
         : `  ${e.name}`));
     lines.push('', st.dim(`Next: cloudbeat-cli tests fix --from ${quoteArg(exports[0].file)} lists the failed tests of the newest export.`));
     return out.success({ folder: dir, exports }, lines.join('\n'));
@@ -175,15 +193,22 @@ const fromExport = async (source: IExportSource, test: string | undefined, opts:
         displayDir);
 };
 
+// the failure's location as a file of the local project (Playwright reports page objects as "../pages/x.ts")
+const withLocalLocation = (f: IExportFailure, files: string[]) => {
+    const local = f.location ? localLocations([f.location], files)[0] : undefined;
+    return local && local !== f.location ? { ...f, location: local, reportedLocation: f.location } : f;
+};
+
 const listRun = (source: IExportSource, run: IExportRun) => {
     const st = style();
+    const files = run.failures.some(f => f.location) ? listProjectFiles(process.cwd()) : [];
     const data = {
         export: source.path,
         run: {
             resultId: run.resultId, runId: run.runId, project: run.project, type: run.type, suite: run.suite, case: run.case,
             startTime: run.startTime, environment: run.environment, code: run.code,
         },
-        failures: run.failures,
+        failures: run.failures.map(f => withLocalLocation(f, files)),
     };
     const lines = [st.bold(`${runLabel(run)} · ${run.failures.length} failed test${run.failures.length === 1 ? '' : 's'}`)];
     if (!run.failures.length) {
@@ -352,7 +377,7 @@ export const writeOfflineBundle = async (source: IExportSource, run: IExportRun,
         { path: 'PROMPT.md', description: 'ready-made instructions for your AI agent' },
     ];
     fs.writeFileSync(path.join(dir, 'context.md'), buildContextMarkdown(ctx, all, now, offline));
-    fs.writeFileSync(path.join(dir, 'PROMPT.md'), buildPromptMarkdown(ctx, { dir: toDisplayPath(dir), files: all, now, offline }));
+    fs.writeFileSync(path.join(dir, 'PROMPT.md'), buildPromptMarkdown(ctx, { dir: toDisplayPath(dir), files: all, now, offline, projectFiles: listProjectFiles(process.cwd()) }));
     return { dir, files: all, warnings, ctx, offline };
 };
 
