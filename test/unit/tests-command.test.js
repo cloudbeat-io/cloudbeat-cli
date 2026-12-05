@@ -131,7 +131,7 @@ describe('fix bundle documents', () => {
         assert.match(md, /^# Checkout › Apply promo code/);
         assert.match(md, /- Status: Broken since Nov 12 08:14/);
         assert.match(md, /- Handling: Quarantined \(set by policy on Nov 13\)/);
-        assert.match(md, /- Reason: #promo-input no longer exists.* \(decided by rule #14, 92% confidence\)/);
+        assert.match(md, /- Reason \(when it was marked Broken, Nov 12 08:14\): #promo-input no longer exists.* \(decided by rule #14, 92% confidence\)/);
         assert.match(md, /- Failed step: Fill promo code/);
         assert.match(md, /waiting for locator\('#promo-input'\)/);
         assert.match(md, /promo\.spec\.ts:42:28/);
@@ -151,7 +151,7 @@ describe('fix bundle documents', () => {
         const md = th.buildPromptMarkdown(ctx, { dir: '.cloudbeat/fix/checkout-apply-promo-code', files, now: NOW });
         assert.match(md, /^# Fix the failing test: Checkout › Apply promo code/);
         assert.match(md, /\*\*Broken\*\* \(handling: Quarantined\)/);
-        assert.match(md, /did not use any AI/);
+        assert.match(md, /CloudBeat does not fix tests/);
         assert.match(md, /- `tests\/checkout\/promo\.spec\.ts:42`/);
         assert.doesNotMatch(md, /node_modules/);
         assert.match(md, /Compare `screenshots\/baseline\.png`/);
@@ -182,6 +182,15 @@ describe('fix bundle documents', () => {
         assert.doesNotMatch(running, /tests unquarantine/);
     });
 
+    it('PROMPT.md names the local files of the failure location', () => {
+        const md = th.buildPromptMarkdown(ctx, { dir: 'out/x', files: [], now: NOW, projectFiles: ['e2e/tests/checkout/promo.spec.ts', 'package.json'] });
+        assert.match(md, /- `e2e\/tests\/checkout\/promo\.spec\.ts:42`/);
+        assert.doesNotMatch(md, /match them by the trailing part/);
+        const elsewhere = th.buildPromptMarkdown(ctx, { dir: 'out/x', files: [], now: NOW, projectFiles: ['package.json'] });
+        assert.match(elsewhere, /- `tests\/checkout\/promo\.spec\.ts:42`/);
+        assert.match(elsewhere, /match them by the trailing part/);
+    });
+
     it('says which time zone the times are in', () => {
         const { utcOffsetLabel } = require('../../build/lib/timeZone');
         assert.strictEqual(utcOffsetLabel({ getTimezoneOffset: () => 0 }), 'UTC');
@@ -200,7 +209,7 @@ describe('fix bundle documents', () => {
             evidence: { failures: 3, timeout: '10 s' },
         }], true);
         assert.deepStrictEqual(lines, [
-            '- **Timeout failures** · step `Click getByRole(\'button\')`: 3 failures waited the full 10 s timeout (~10 s per run)',
+            '- **Timeout failures** · step `Click getByRole(\'button\')`: 3 failures in the last 3 runs waited the full 10 s timeout (~10 s per run)',
             '  - To do: nothing separate - fixing the failure removes this wait; do not lower the timeout for it',
         ]);
     });

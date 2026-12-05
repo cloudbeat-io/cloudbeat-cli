@@ -230,6 +230,27 @@ describe('failure exports', () => {
     });
 });
 
+describe('local paths', () => {
+    const { localLocations, resolveLocalPath } = require('../../build/lib/localPaths');
+    const files = ['pages/ShopPage.ts', 'tests/product.spec.ts', 'a/util.ts', 'b/util.ts'];
+
+    it('maps reported paths to the one project file they stand for', () => {
+        assert.strictEqual(resolveLocalPath('../pages/ShopPage.ts', files), 'pages/ShopPage.ts');
+        assert.strictEqual(resolveLocalPath('product.spec.ts', files), 'tests/product.spec.ts');
+        assert.strictEqual(resolveLocalPath('C:\\agent\\work\\tests\\product.spec.ts', files), 'tests/product.spec.ts');
+        assert.strictEqual(resolveLocalPath('util.ts', files), undefined);
+        assert.strictEqual(resolveLocalPath('missing.ts', files), undefined);
+    });
+
+    it('keeps the line, drops "../" when no file matches, and lists each place once', () => {
+        assert.deepStrictEqual(
+            localLocations(['../pages/ShopPage.ts:22:55', 'pages/ShopPage.ts:22', 'product.spec.ts:8', '../util.ts:3'], files),
+            ['pages/ShopPage.ts:22:55', 'pages/ShopPage.ts:22', 'tests/product.spec.ts:8', 'util.ts:3'],
+        );
+        assert.deepStrictEqual(localLocations(['../pages/ShopPage.ts:22']), ['pages/ShopPage.ts:22']);
+    });
+});
+
 describe('tests fix --from', () => {
     let tmpDir;
     // no API key and no API: everything comes from the export
@@ -247,6 +268,12 @@ describe('tests fix --from', () => {
         const r = await cli(['--json', 'tests', 'fix', '--from', FIXTURE_DIR]);
         assert.strictEqual(r.code, 0, r.stdout + r.stderr);
         assert.deepStrictEqual(r.json.exports.map(e => e.name), [ZIP_NAME]);
+        // the real names from run.json, not the file name's "Brewline-Shop"
+        assert.strictEqual(r.json.exports[0].project, 'Brewline Shop');
+        assert.strictEqual(r.json.exports[0].run, 'Nightly regression');
+        assert.strictEqual(r.json.exports[0].failedTests, 2);
+        const text = await cli(['tests', 'fix', '--from', FIXTURE_DIR]);
+        assert.match(text.stdout, /Brewline Shop\s+Nightly regression\s+#3027551 · 2 failed/);
         const none = await cli(['--json', 'tests', 'fix', '--from', FIXTURE_DIR, '--project', 'Other']);
         assert.deepStrictEqual(none.json.exports, []);
     });
@@ -260,6 +287,18 @@ describe('tests fix --from', () => {
         const json = await cli(['--json', 'tests', 'fix', '--from', ZIP]);
         assert.strictEqual(json.json.run.resultId, 3027551);
         assert.strictEqual(json.json.failures.length, 2);
+    });
+
+    it('lists failure locations as files of the local project', async () => {
+        const project = path.join(tmpDir, 'project');
+        fs.mkdirSync(path.join(project, 'src', 'features', 'steps'), { recursive: true });
+        fs.writeFileSync(path.join(project, 'src', 'features', 'steps', 'checkout.steps.ts'), '');
+        const r = await runCli(['--json', 'tests', 'fix', '--from', ZIP], { cwd: project, env: { CB_CONFIG_DIR: path.join(tmpDir, 'config'), CB_API_URL: 'http://127.0.0.1:9', CB_PROJECT: '' } });
+        assert.strictEqual(r.code, 0, r.stdout + r.stderr);
+        assert.strictEqual(r.json.failures[0].location, 'src/features/steps/checkout.steps.ts:18');
+        assert.strictEqual(r.json.failures[0].reportedLocation, 'features/steps/checkout.steps.ts:18');
+        // no such file here: as reported
+        assert.strictEqual(r.json.failures[1].location, 'features/steps/catalog.steps.ts:25');
     });
 
     it('writes the bundle of a test with Test Health data', async () => {

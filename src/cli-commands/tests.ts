@@ -4,6 +4,7 @@ import path from 'path';
 import { ResultApi } from '@cloudbeat/client/v1';
 import axios from 'axios';
 import { IAuth } from '../lib/config';
+import { listProjectFiles } from '../lib/localPaths';
 import * as out from '../lib/output';
 import {
     buildContextMarkdown, buildPromptMarkdown, commandName, createStyle, formatActionResult, formatBackfillDone, formatBackfillProgress, formatConfidence,
@@ -462,7 +463,7 @@ export const writeFixBundle = async (auth: IAuth, ctx: IFixContext, outDir: stri
         { path: 'PROMPT.md', description: 'ready-made instructions for your AI agent' },
     ];
     fs.writeFileSync(path.join(dir, 'context.md'), buildContextMarkdown(ctx, all));
-    fs.writeFileSync(path.join(dir, 'PROMPT.md'), buildPromptMarkdown(ctx, { dir: display, files: all }));
+    fs.writeFileSync(path.join(dir, 'PROMPT.md'), buildPromptMarkdown(ctx, { dir: display, files: all, projectFiles: listProjectFiles(process.cwd()) }));
     return { dir, files: all, warnings };
 };
 
