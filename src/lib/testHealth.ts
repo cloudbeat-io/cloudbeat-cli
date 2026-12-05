@@ -213,7 +213,7 @@ export const codeLines = (code: IOfflineInfo['code'], now = new Date()): string[
     else if (code.syncType === 'git') {
         lines.push(`- Git${code.gitBranch ? ` branch \`${code.gitBranch}\`` : ''}${code.syncedAt ? `, synchronized ${formatDayTime(code.syncedAt, now)}` : ''}`);
     }
-    if (code.revision) {
+    if (code.revision && code.syncType !== 'manual') {
         lines.push(`- Revision: \`${code.revision}\``);
     }
     return lines;
