@@ -93,9 +93,9 @@ const listFolder = (dir: string, project?: string) => {
     const shown = exports.slice(0, MAX_LISTED);
     const lines = [st.bold(`Failure exports in ${display}, newest first${exports.length > shown.length ? ` (${shown.length} of ${exports.length})` : ''}:`)];
     const projectWidth = Math.min(30, Math.max(...shown.map(e => (e.project || '').length)));
-    const testWidth = Math.min(40, Math.max(...shown.map(e => (e.test || '').length)));
+    const testWidth = Math.min(40, Math.max(...shown.map(e => (e.run || '').length)));
     shown.forEach(e => lines.push(e.time
-        ? `  ${formatDayTime(e.time).padEnd(17)} ${(e.project || '').padEnd(projectWidth)}  ${(e.test || '').padEnd(testWidth)}  ${st.dim(`#${e.resultId ?? ''}`)}`
+        ? `  ${formatDayTime(e.time).padEnd(17)} ${(e.project || '').padEnd(projectWidth)}  ${(e.run || '').padEnd(testWidth)}  ${st.dim(`#${e.resultId ?? ''}`)}`
         : `  ${e.name}`));
     lines.push('', st.dim(`Next: cloudbeat-cli tests fix --from ${quoteArg(exports[0].file)} lists the failed tests of the newest export.`));
     return out.success({ folder: dir, exports }, lines.join('\n'));

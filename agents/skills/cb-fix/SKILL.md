@@ -19,7 +19,8 @@ for this: you do the analysis, on this machine.
 ## 1. Where the failure comes from
 
 - **The user names a folder, a share or a `*.cb-failures.zip`**, or `.cloudbeat/setup.md` has a line
-  `- failure exports folder: <path>` → **an export** (section 3).
+  `- failure exports folder: <path>` → **an export** (section 3). A folder the user names that is not recorded yet:
+  record it as below, so the next fix finds it.
 - **Otherwise CloudBeat directly** (section 2): `cb --json whoami`.
   - It works → section 2.
   - `not_logged_in` / `invalid_api_key` → ask the user to run `npx cloudbeat-cli login` (for their own CloudBeat
@@ -45,7 +46,7 @@ for this: you do the analysis, on this machine.
 ## 3. From a failure export
 
 CloudBeat writes one `*.cb-failures.zip` per run with failed tests into the folder, named
-`<UTC time>_<project>_<suite>_r<result id>.cb-failures.zip`. The CLI reads it without any connection to CloudBeat.
+`<UTC time>_<project>_<suite or test>_r<result id>.cb-failures.zip`. The CLI reads it without any connection to CloudBeat.
 
 1. **The export.** `cb --json tests fix --from "<folder>"` lists them, newest first (`--project "<name>"` filters by
    project). None → say the folder has no exports (is it the right folder? is the export turned on for the
@@ -54,6 +55,7 @@ CloudBeat writes one `*.cb-failures.zip` per run with failed tests into the fold
 2. **The test.** `cb --json tests fix --from "<zip>"` lists its failed tests (`folder`, `caseName`, `errorType`,
    `message`, `healthStatus`, `sameErrorAsPreviousRun`). One → that one. Several → a short table and ask which,
    unless the user named one. Tests whose `sameErrorAsPreviousRun` is true probably share one cause: say so.
+   A zip with a single failed test is extracted right away: the command prints step 3's output.
    A test name the user gave can also be looked up in the whole folder: `cb --json tests fix --from "<folder>"
    "<test>"` uses the newest export in which it failed.
 3. **Extract it.** `cb --json tests fix --from "<zip>" "<test name, or its folder>"` writes `.cloudbeat/fix/<test>/`
@@ -69,7 +71,9 @@ which files to read.
 1. **Read** the `prompt` file (`PROMPT.md`) and follow it; read `context.md` next to it. They say what failed and
    why, where the test likely lives, which evidence there is (screenshots of the failure and of the last passing
    run, Playwright trace, logs, HAR), the run time the test wastes (*Optimization*), and, for an export, the code
-   that ran. Look at the screenshots: you can read images.
+   that ran. Look at the screenshots: you can read images. Screenshots missing (left out of the export, or never
+   taken)? The trace has a screenshot and the page's HTML for every action; a video can be turned into frames with
+   `ffmpeg`, if installed.
 2. **The code that ran.** For an export, compare with the local copy: an uploaded project (its file name and upload
    time) or a Git commit. If the failing code is no longer there, the failure may already be fixed: say so before
    changing anything.

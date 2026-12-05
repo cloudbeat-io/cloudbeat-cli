@@ -157,7 +157,8 @@ export interface IExportFile {
     // from the file name: <yyyyMMddTHHmmssZ>_<project>_<suite, case or monitor>_r<result id>.cb-failures.zip
     time?: string;
     project?: string;
-    test?: string;
+    // the suite, case or monitor that ran
+    run?: string;
     resultId?: number;
 }
 
@@ -172,7 +173,7 @@ export const parseExportFileName = (name: string): Omit<IExportFile, 'file'> => 
         name,
         time: `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}Z`,
         project: m[7],
-        test: m[8],
+        run: m[8],
         resultId: parseInt(m[9], 10),
     };
 };
