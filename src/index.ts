@@ -4,6 +4,7 @@
 import colors from 'colors';
 import { Command } from 'commander';
 const program = new Command();
+import { fixFrom } from './cli-commands/fix-from';
 import gitInfoCmd from './cli-commands/git-info';
 import initCmd from './cli-commands/init';
 import { login, logout, whoami } from './cli-commands/login';
@@ -103,7 +104,7 @@ program
 .command('init [dir]', { isDefault: false })
 .option('--agent <agents>', 'AI coding agent(s) to install for, separated by commas: claude, copilot, kiro', 'claude')
 .option('--force', 'overwrite installed files which were modified locally')
-.description('install CloudBeat\'s AI agent skills (cb-design, cb-generate, cb-run-manual, cb-run-auto) and, for Claude Code, the setup wizard into the specified (or current) test project directory')
+.description('install CloudBeat\'s AI agent skills (cb-design, cb-generate, cb-run-manual, cb-run-auto, cb-fix) and, for Claude Code, the setup wizard into the specified (or current) test project directory')
 .action((dir, opts) => {
     noCommandExecuted = false;
     out.setJsonMode(program.opts().json);
@@ -256,13 +257,23 @@ testsCommands
 });
 
 testsCommands
-.command('fix <test>')
-.option('--project <name>', 'CloudBeat project name or id (not needed when <test> is a case id)')
+.command('fix [test]')
+.option('--project <name>', 'CloudBeat project name or id (not needed when <test> is a case id). with --from: filters the exports of a folder by project')
+.option('--from <path>', 'read the failure from an export CloudBeat wrote to a folder, without connecting to CloudBeat: the export folder (lists the exports, or uses the newest one with <test>), a *.cb-failures.zip, or a folder extracted from one (lists its failed tests)')
 .option('--out <dir>', `folder to write the fix bundle into. default: ${testsCmd.DEFAULT_FIX_DIR}`)
 .option('--agent <agent>', `start a local AI coding agent with the prepared prompt: ${testsCmd.AGENTS.join(', ')}`)
-.description('download everything needed to fix a test (failure, steps, screenshots, trace, logs, history) and a PROMPT.md for your AI agent. <test> is a test name or case id')
+.description('download everything needed to fix a test (failure, steps, screenshots, trace, logs, history) and a PROMPT.md for your AI agent. <test> is a test name or case id; with --from, a test name or its folder in the export')
 .action((test, opts) => {
     noCommandExecuted = false;
+    if (opts.from) {
+        out.setJsonMode(program.opts().json);
+        fixFrom(test, opts);
+        return;
+    }
+    if (!test) {
+        out.setJsonMode(program.opts().json);
+        out.fail('Missing <test>: a test name or case id (or --from <path> to read a failure export).', 'invalid_args');
+    }
     testsCmd.fix(getAuth(), test, opts);
 });
 
