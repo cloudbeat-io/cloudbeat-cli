@@ -164,6 +164,70 @@ describe('failure exports', () => {
         assert.match(prompt, /the fix reaches it with a push and CloudBeat's next synchronization/);
         fs.rmSync(dir, { recursive: true, force: true });
     });
+
+    it('compares the local files with the code that ran (code.json), whatever their line ends', async () => {
+        const { hashNormalized } = require('../../build/lib/codeCheck');
+        const dir = tmp('cb-offline-');
+        const exportDir = path.join(dir, 'export');
+        await extractAll(ZIP, exportDir);
+        const ran = { 'pages/CartPage.ts': 'click()\r\n', 'tests/cart.spec.ts': 'test()\n', 'package.json': '{}\n' };
+        const runFile = path.join(exportDir, 'run.json');
+        const run = JSON.parse(fs.readFileSync(runFile, 'utf8'));
+        run.code = { syncType: 'manual', uploadedFileName: 'project.zip', manifest: 'code.json', fileCount: 3 };
+        fs.writeFileSync(runFile, JSON.stringify(run));
+        fs.writeFileSync(path.join(exportDir, 'code.json'), JSON.stringify({
+            schema: 'cloudbeat.code/1',
+            files: Object.entries(ran).map(([p, text]) => ({ path: p, sha256: hashNormalized(Buffer.from(text)) })).concat([{ path: '../outside.txt', sha256: 'x' }]),
+            filesLeftOut: 0,
+        }));
+        const repo = path.join(dir, 'repo');
+        const write = (p, text) => {
+            fs.mkdirSync(path.dirname(path.join(repo, p)), { recursive: true });
+            fs.writeFileSync(path.join(repo, p), text);
+        };
+        // the same code, checked out with LF line ends
+        write('pages/CartPage.ts', 'click()\n');
+        write('tests/cart.spec.ts', 'test()\n');
+        write('package.json', '{}\n');
+        fs.writeFileSync(path.join(dir, 'outside.txt'), 'never read');
+
+        const bundleOf = async () => {
+            const source = fe.openExport(exportDir);
+            try {
+                return await writeOfflineBundle(source, fe.readRun(source), fe.readRun(source).failures[0], path.join(dir, 'out'), new Date('2026-12-04T12:00:00Z'), repo);
+            }
+            finally {
+                source.close();
+            }
+        };
+        let bundle = await bundleOf();
+        // "../outside.txt" is never read: it counts as missing
+        assert.ok(bundle.warnings.some(w => /1 file is not here: `\.\.\/outside\.txt`/.test(w)), bundle.warnings.join('\n'));
+
+        const manifest = JSON.parse(fs.readFileSync(path.join(exportDir, 'code.json'), 'utf8'));
+        manifest.files.pop();
+        fs.writeFileSync(path.join(exportDir, 'code.json'), JSON.stringify(manifest));
+        bundle = await bundleOf();
+        assert.deepStrictEqual(bundle.warnings.filter(w => /code that ran/.test(w)), []);
+        let prompt = fs.readFileSync(path.join(bundle.dir, 'PROMPT.md'), 'utf8');
+        assert.match(prompt, /- The local copy is the code that ran: all 3 files are the same\./);
+        assert.doesNotMatch(prompt, /If the local copy changed since/);
+
+        write('pages/CartPage.ts', 'click({ force: true })\n');
+        bundle = await bundleOf();
+        prompt = fs.readFileSync(path.join(bundle.dir, 'PROMPT.md'), 'utf8');
+        assert.match(prompt, /⚠ The local copy differs from the code that ran - 1 file changed since it ran: `pages\/CartPage\.ts`\. Check that the failing code is still there/);
+        assert.match(fs.readFileSync(path.join(bundle.dir, 'context.md'), 'utf8'), /- ⚠ The local copy differs from the code that ran/);
+
+        // run somewhere else: most files are not found
+        const elsewhere = path.join(dir, 'elsewhere');
+        fs.mkdirSync(elsewhere);
+        const other = fe.openExport(exportDir);
+        bundle = await writeOfflineBundle(other, fe.readRun(other), fe.readRun(other).failures[0], path.join(dir, 'out'), new Date('2026-12-04T12:00:00Z'), elsewhere);
+        other.close();
+        assert.ok(bundle.warnings.some(w => /Only 0 of the 3 files that ran are in this folder: run the command in the project's root folder/.test(w)), bundle.warnings.join('\n'));
+        fs.rmSync(dir, { recursive: true, force: true });
+    });
 });
 
 describe('tests fix --from', () => {

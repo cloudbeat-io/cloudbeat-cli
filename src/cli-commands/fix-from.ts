@@ -1,7 +1,9 @@
 import fs from 'fs';
 import path from 'path';
+import { compareCode, describeCodeCheck } from '../lib/codeCheck';
 import {
-    findFailure, IExportFailure, IExportFile, IExportRun, IExportSource, isExtractedExport, listExports, openExport, readRun, testFiles,
+    findFailure, IExportFailure, IExportFile, IExportRun, IExportSource, isExtractedExport, listExports, openExport, readCodeManifest, readRun,
+    testFiles,
 } from '../lib/failuresExport';
 import { headCommit } from '../lib/git';
 import * as out from '../lib/output';
@@ -307,8 +309,17 @@ export const writeOfflineBundle = async (source: IExportSource, run: IExportRun,
 
     const warnings: string[] = [];
     let codeWarning: string | undefined;
+    let codeMatch: string | undefined;
     const revision = run.code?.revision;
-    if (run.code?.syncType === 'git' && revision) {
+    const manifest = readCodeManifest(source, run);
+    if (manifest) {
+        // the files themselves: covers uploaded projects, and Git working copies with local changes
+        ({ match: codeMatch, warning: codeWarning } = describeCodeCheck(compareCode(manifest.files, cwd, manifest.leftOut)));
+        if (codeWarning) {
+            warnings.push(codeWarning);
+        }
+    }
+    else if (run.code?.syncType === 'git' && revision) {
         const head = headCommit(cwd);
         if (head && !head.startsWith(revision) && !revision.startsWith(head)) {
             codeWarning = `CloudBeat ran commit ${revision.substring(0, 12)}; this working copy is at ${head.substring(0, 12)}.`;
@@ -330,6 +341,7 @@ export const writeOfflineBundle = async (source: IExportSource, run: IExportRun,
         sameErrorAsPreviousRun: failure.sameErrorAsPreviousRun,
         code: run.code,
         codeWarning,
+        codeMatch,
         leftOut,
     };
 

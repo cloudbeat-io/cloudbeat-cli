@@ -15,6 +15,8 @@ export interface IOfflineInfo {
     code?: { syncType?: string | null; uploadedFileName?: string | null; syncedAt?: string | null; gitBranch?: string | null; revision?: string | null } | null;
     // the local code differs from what ran (best effort)
     codeWarning?: string | null;
+    // the local code is what ran (checked against the export's file list)
+    codeMatch?: string | null;
     // files CloudBeat left out of the export, with the reason
     leftOut?: string[];
 }

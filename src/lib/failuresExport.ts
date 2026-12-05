@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { ICodeFile } from './codeCheck';
 import { ZipReader } from './zipReader';
 
 /*
@@ -18,6 +19,9 @@ export interface IExportCode {
     syncedAt?: string | null;
     gitBranch?: string | null;
     revision?: string | null;
+    // the file listing the project's files as they ran (code.json), and how many there are
+    manifest?: string | null;
+    fileCount?: number | null;
 }
 
 export interface IExportFailure {
@@ -147,6 +151,25 @@ export const readRun = (source: IExportSource): IExportRun => {
     }
     run.failures = Array.isArray(run.failures) ? run.failures.filter(f => f && typeof f.folder === 'string') : [];
     return run;
+};
+
+/** The project's files as they ran (code.json), when the export has them. */
+export const readCodeManifest = (source: IExportSource, run: IExportRun): { files: ICodeFile[]; leftOut: number } | undefined => {
+    const name = run.code?.manifest || 'code.json';
+    if (!/^[\w.-]+\.json$/.test(name) || !source.names().includes(name)) {
+        return undefined;
+    }
+    try {
+        const json = JSON.parse(source.readText(name));
+        if (!String(json?.schema || '').startsWith('cloudbeat.code/') || !Array.isArray(json.files)) {
+            return undefined;
+        }
+        const files = json.files.filter((f: any) => f && typeof f.path === 'string' && typeof f.sha256 === 'string');
+        return { files, leftOut: Number(json.filesLeftOut) || 0 };
+    }
+    catch {
+        return undefined;
+    }
 };
 
 // --- the export folder ------------------------------------------------------------------------------
