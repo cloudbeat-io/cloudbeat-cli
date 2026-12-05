@@ -276,6 +276,7 @@ describe('tests fix --from', () => {
         assert.doesNotMatch(prompt, /Healthy|classification/);
         assert.match(prompt, /This test failed in a CloudBeat run \(result #3027551/);
         assert.doesNotMatch(prompt, /\n\n\n/);
+        assert.match(prompt, /suggest that someone with access to CloudBeat marks the failure as a defect/);
         assert.doesNotMatch(fs.readFileSync(r.json.context, 'utf8'), /Status: Healthy/);
     });
 

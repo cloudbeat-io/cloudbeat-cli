@@ -614,14 +614,18 @@ export const buildPromptMarkdown = (ctx: IFixContext, { dir, files, now = new Da
     const step = (text: string) => lines.push(`${n++}. ${text}`);
     lines.push('## What to do', '');
     step('Read `context.md` (error, stack trace, steps, history), and `logs/console.txt` if present.');
-    if (has('screenshots/error.png') && has('screenshots/baseline.png')) {
-        step('Compare `screenshots/baseline.png` (last passing run) with `screenshots/error.png` (the failure): what changed on the page?');
+    // screenshots keep their format: png from Playwright, jpg from most other agents
+    const shot = (name: string) => files.find(f => new RegExp(`^screenshots/${name}\\.[a-z]+$`, 'i').test(f.path))?.path;
+    const errorShot = shot('error');
+    const baselineShot = shot('baseline');
+    if (errorShot && baselineShot) {
+        step(`Compare \`${baselineShot}\` (last passing run) with \`${errorShot}\` (the failure): what changed on the page?`);
     }
-    else if (has('screenshots/error.png')) {
-        step('Look at `screenshots/error.png`: the page at the moment of the failure.');
+    else if (errorShot) {
+        step(`Look at \`${errorShot}\`: the page at the moment of the failure. There is no screenshot of a passing run to compare with.`);
     }
     if (has('trace.zip')) {
-        step(`Inspect the Playwright trace of the failing run: \`npx playwright show-trace ${dir}/trace.zip\` opens it for the user. If you cannot use a UI, unzip it into a temporary folder and read the \`*.trace\` and \`*.network\` files (JSON lines: actions, console, network, DOM snapshots).`);
+        step(`Inspect the Playwright trace of the failing run: \`npx playwright show-trace ${dir}/trace.zip\` opens it for the user. If you cannot use a UI, unzip it into a temporary folder and read the \`*.trace\` and \`*.network\` files (JSON lines: actions, console, network, DOM snapshots). The page's HTML at each action is in the \`frame-snapshot\` lines of the \`*.trace\` file: search them for the element or text the test expects.`);
     }
     if (has('logs/network.har')) {
         step('`logs/network.har` has the network traffic of the failing run - check failed or slow requests around the failed step.');
@@ -630,7 +634,7 @@ export const buildPromptMarkdown = (ctx: IFixContext, { dir, files, now = new Da
     if (actionable.length) {
         step('As part of the same fix, apply the **Optimization** items above: replace each explicit sleep with a wait for the element or condition it stands in for (e.g. Playwright `await expect(locator).toBeVisible()`, `page.waitForResponse(...)`, Selenium `WebDriverWait`), and lower each listed timeout to the suggested value - the evidence shows successful runs finish well below it. Keep what the test checks unchanged; if a sleep or timeout turns out to be needed (the evidence does not cover a case you can see in the code), keep it and tell the user why.');
     }
-    step('If the evidence shows a real product defect - the application is wrong, not the test - **stop**: do not change the test. Explain the evidence to the user, and suggest marking the failure as a defect in CloudBeat.');
+    step(`If the evidence shows a real product defect - the application is wrong, not the test - **stop**: do not change the test. Explain the evidence to the user, and suggest ${offline ? 'that someone with access to CloudBeat marks' : 'marking'} the failure as a defect in CloudBeat.`);
     step(`Run the test locally with the project's usual command, filtered to this test (e.g. Playwright: \`npx playwright test <file> -g "${leaf}"\`; CucumberJS: \`npx cucumber-js --name "${leaf}"\`; pytest: \`pytest <file> -k "<name>"\`; Maven: \`mvn test -Dtest=<Class>#<method>\`).${item.status === 'flaky' ? ' As it is flaky, run it several times (e.g. Playwright `--repeat-each 5`).' : ''} Repeat until it passes.`);
     const summarize = actionable.length
         ? 'summarize the change for the user, including the optimizations applied and the run time they save'

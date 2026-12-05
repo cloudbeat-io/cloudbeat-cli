@@ -182,6 +182,14 @@ describe('fix bundle documents', () => {
         assert.doesNotMatch(running, /tests unquarantine/);
     });
 
+    it('PROMPT.md names screenshots in any format, and says when there is no passing one', () => {
+        const jpg = [{ path: 'context.md', description: '' }, { path: 'screenshots/error.jpg', description: '' }];
+        const md = th.buildPromptMarkdown(ctx, { dir: 'out/x', files: jpg, now: NOW });
+        assert.match(md, /Look at `screenshots\/error\.jpg`: the page at the moment of the failure\. There is no screenshot of a passing run/);
+        const both = th.buildPromptMarkdown(ctx, { dir: 'out/x', files: [...jpg, { path: 'screenshots/baseline.jpg', description: '' }], now: NOW });
+        assert.match(both, /Compare `screenshots\/baseline\.jpg` \(last passing run\) with `screenshots\/error\.jpg`/);
+    });
+
     it('tells the agent that a regressed test points to the application, not the test', () => {
         const regressed = { ...ctx, item: { ...ctx.item, status: 'regressed', handling: 'running' } };
         const md = th.buildPromptMarkdown(regressed, { dir: 'out/x', files: [], now: NOW });
