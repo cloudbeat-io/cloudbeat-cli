@@ -47,8 +47,10 @@ describe('wizard assets', () => {
         for (const command of fs.readdirSync(COMMANDS_DIR)) {
             const text = fs.readFileSync(path.join(COMMANDS_DIR, command), 'utf8');
             assert.match(frontmatter(path.join(COMMANDS_DIR, command)), /^description: .+/m);
+            // init installs the wizard (agents/claude) and the cb-* skills (agents/skills) into .claude/
             for (const ref of [...text.matchAll(/`\.claude\/(skills\/[\w./-]+\.md)`/g)].map(m => m[1])) {
-                assert.ok(fs.existsSync(path.join(COMMANDS_DIR, '..', ref)), `${command} references missing ${ref}`);
+                const exists = fs.existsSync(path.join(COMMANDS_DIR, '..', ref)) || fs.existsSync(path.join(COMMANDS_DIR, '..', '..', ref));
+                assert.ok(exists, `${command} references missing ${ref}`);
             }
         }
     });
@@ -77,8 +79,8 @@ describe('cb skills', () => {
     const SKILLS_DIR = path.join(__dirname, '..', '..', 'agents', 'skills');
     const skills = fs.readdirSync(SKILLS_DIR).filter(d => fs.statSync(path.join(SKILLS_DIR, d)).isDirectory());
 
-    it('ships cb-design, cb-generate, cb-run-manual and cb-run-auto, each with name, description and allowed-tools', () => {
-        assert.deepStrictEqual(skills.sort(), ['cb-design', 'cb-generate', 'cb-run-auto', 'cb-run-manual']);
+    it('ships cb-design, cb-fix, cb-generate, cb-run-manual and cb-run-auto, each with name, description and allowed-tools', () => {
+        assert.deepStrictEqual(skills.sort(), ['cb-design', 'cb-fix', 'cb-generate', 'cb-run-auto', 'cb-run-manual']);
         for (const skill of skills) {
             const fm = frontmatter(path.join(SKILLS_DIR, skill, 'SKILL.md'));
             assert.match(fm, new RegExp(`^name: ${skill}$`, 'm'), `${skill}: name must match the folder`);

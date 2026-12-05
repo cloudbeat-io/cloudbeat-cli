@@ -142,3 +142,6 @@ export const listGitFiles = (dir: string): string[] | undefined => {
         return undefined;
     }
 };
+
+/** The commit checked out in a directory, or undefined outside a Git repository. */
+export const headCommit = (dir: string): string | undefined => git(dir, ['rev-parse', 'HEAD']) || undefined;

@@ -349,7 +349,7 @@ export interface ITestsFixOptions {
     agent?: string;
 }
 
-const IMAGE_EXT = /\.(png|jpe?g|webp|gif)$/i;
+export const IMAGE_EXT = /\.(png|jpe?g|webp|gif)$/i;
 
 const imageName = (base: string, url: string) => {
     const ext = IMAGE_EXT.exec(url.split(/[?#]/)[0]);
@@ -363,13 +363,13 @@ const safeFileName = (name: string, fallback: string) => {
     return cleaned.substring(0, 120) || fallback;
 };
 
-const toDisplayPath = (p: string) => {
+export const toDisplayPath = (p: string) => {
     const rel = path.relative(process.cwd(), p) || '.';
     return (rel.startsWith('..') ? p : rel).split(path.sep).join('/');
 };
 
 // a bundle written earlier is replaced; any other existing folder is left alone
-const prepareBundleDir = (outDir: string, bundleDir: string) => {
+export const prepareBundleDir = (outDir: string, bundleDir: string) => {
     if (!fs.existsSync(outDir)) {
         fs.mkdirSync(outDir, { recursive: true });
         // fix bundles contain logs and screenshots of test runs: keep them out of Git
@@ -520,7 +520,7 @@ const AGENT_COMMANDS: { [agent: string]: { bin: string; name: string; install: s
 };
 
 // starts the local agent CLI interactively in this terminal; the CLI exits with the agent's exit code
-const launchAgent = (agent: string, prompt: string, displayDir: string) => {
+export const launchAgent = (agent: string, prompt: string, displayDir: string) => {
     if (agent === 'copilot') {
         console.log([
             '',

@@ -24,11 +24,12 @@ npx @cloudbeat/cli init --agent claude,copilot,kiro
 | `cb-generate` | Generates an automated test in your project's framework and conventions, from a Playwright codegen recording, a flow described in chat, an **Xray test case** (read through CloudBeat) or you clicking through the app; then runs it. Framework guides: Playwright + Cucumber, Oxygen (more to come); other frameworks follow the project's own conventions. |
 | `cb-run-manual` | Runs a manual test case (Xray, file, Jira, pasted text) step by step in a visible browser, asks when something is unclear, and writes a Markdown/HTML/JUnit report. |
 | `cb-run-auto` | Runs automated tests locally or on CloudBeat and explains run results and failures. |
+| `cb-fix` | Fixes a failing CloudBeat test from the evidence CloudBeat collected (error, steps, screenshots, Playwright trace, logs, history) and verifies it locally: from CloudBeat directly, or from the failure exports CloudBeat writes to a shared folder when this machine can't reach it (`tests fix --from`). |
 | `cb-design` | Designs the manual test cases a Jira story is still missing: maps what its Xray tests and the project's automated tests already cover, checks the drafts against the app in a browser, and creates them in **Xray**, linked to the story (`xray test create`, through CloudBeat). |
 
 The skills drive the browser with [playwright-cli](https://www.npmjs.com/package/@playwright/cli) (`npm i -D @playwright/cli`; it needs Node.js). In Oxygen projects `cb-generate` uses Oxygen's own CLI instead (sessions, recorder and its `oxygen-*` skills, Oxygen 2.0+), and `cb-run-manual` can drive the run with Oxygen too (it asks which tool when both are possible), so Playwright isn't needed there. In an empty folder `cb-generate` asks whether to start a Playwright + Cucumber or an Oxygen project. Skills go into `.claude/skills/`, `.github/skills/` (GitHub Copilot) or `.kiro/skills/` (Kiro).
 
-For Claude Code, `init` also installs the setup wizard: the `/cloudbeat`, `/cloudbeat-kit`, `/cloudbeat-sync` and `/cloudbeat-fix` commands and the `cloudbeat-setup` skill. Open Claude Code in the same directory and run `/cloudbeat`: the wizard detects your test framework, installs and configures the matching CloudBeat Kit, creates a project in CloudBeat, and delivers your code using Git integration or file upload.
+For Claude Code, `init` also installs the setup wizard: the `/cloudbeat`, `/cloudbeat-kit`, `/cloudbeat-sync` and `/cloudbeat-fix` (the `cb-fix` skill) commands and the `cloudbeat-setup` skill. Open Claude Code in the same directory and run `/cloudbeat`: the wizard detects your test framework, installs and configures the matching CloudBeat Kit, creates a project in CloudBeat, and delivers your code using Git integration or file upload.
 
 Files you modified locally are not overwritten, unless `--force` is specified; run `init` again after updating the CLI to get the new versions.
 
@@ -91,7 +92,16 @@ cloudbeat-cli tests analyze-history [--project <name>] [--days 60] [--no-reset] 
 * `tests analyze-history` computes Test Health from the project's past results (`--days`, default 60, max 180): statuses, events and optimizations, as if the results had been processed with Test Health on. It recomputes from scratch; `--no-reset` keeps existing data and the handling users set. It runs in the background on the server; `--wait` (the default in a terminal) prints the progress until it finishes, and attaches to an analysis that is already running. The project needs a failure policy first (Test Health › Policies).
 * `start ... --include-quarantined` runs quarantined tests as well.
 
-With the Claude Code wizard installed (`init --agent claude`), `/cloudbeat-fix` does all of it: picks a broken test, downloads its context, fixes and verifies the test, and unquarantines it.
+**Without a connection to CloudBeat** (e.g. CloudBeat in a closed network, the tests developed in another one): an installation can have CloudBeat write a `*.cb-failures.zip` per failed run to a shared folder, with everything `tests fix` downloads. `tests fix --from` reads it, with no API key or connection:
+```console
+cloudbeat-cli tests fix --from <export folder> [--project <name>]    # lists the exports, newest first
+cloudbeat-cli tests fix --from <file.cb-failures.zip>                 # lists its failed tests
+cloudbeat-cli tests fix --from <file.cb-failures.zip|folder> <test>   # writes .cloudbeat/fix/<test>/
+```
+* `<test>` is the test name (or a unique part of it), its folder in the export (`02_checkout-apply-promo-code` or `2`) or its case id. With the export folder, the newest export in which the test failed is used. A folder extracted from a zip works too. An export with one failed test needs no `<test>`.
+* The bundle has the same files, and `PROMPT.md` is written for a machine that can't reach CloudBeat: no unquarantine command; the fixed project goes back the way the team delivers code (copied to the shared folder and uploaded, or pushed). It names the code that ran (uploaded file and time, or Git branch and commit) and warns when the local Git commit is not the one CloudBeat ran. Files CloudBeat left out of the export (size limit, failed downloads) are listed as warnings.
+
+The `cb-fix` skill (`/cb-fix`; `/cloudbeat-fix` with the Claude Code wizard) does all of it: picks the test, gets its evidence from CloudBeat or from an export, fixes and verifies the test, and puts it back into the runs.
 ### Xray test cases
 ```console
 cloudbeat-cli xray whoami [--project <name>]
