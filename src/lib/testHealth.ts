@@ -1,4 +1,5 @@
 import colors from 'colors';
+import { fence, mdCell, STATUS_GUIDANCE } from './fixGuidance';
 import { localLocations } from './localPaths';
 import { IOfflineInfo } from './offlineFix';
 import { formatItemDuration, IOptimizeItem, optimizationLines } from './testOptimize';
@@ -370,26 +371,24 @@ const formatDuration = (ms?: number | null) => {
     return ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms)}ms`;
 };
 
-const mdCell = (s: any) => String(s ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ').substring(0, 160);
-
-const fence = (text: string) => {
-    const ticks = text.includes('```') ? '````' : '```';
-    return `${ticks}\n${text}\n${ticks}`;
-};
-
 const classificationLine = (item: ITestHealthItem) => {
     const source = item.source && item.source !== 'none'
         ? ` (decided by ${item.source === 'rule' && item.ruleId ? `rule #${item.ruleId}` : SOURCE_LABELS[item.source] || item.source}${item.confidence !== null && item.confidence !== undefined ? `, ${Math.round(item.confidence)}% confidence` : ''})`
         : '';
-    return `${item.reason || 'no reason recorded'}${source}`;
+    // the AI classifier names a category, not a cause: the reason then only repeats the error type
+    const ai = item.source === 'ai' ? ' - the AI only classified the failure; it gave no cause' : '';
+    return `${item.reason || 'no reason recorded'}${source}${ai}`;
 };
+// a failure reason that only repeats the status (Test Health sets "Flaky", "Broken") says nothing new
+const ownFailureReason = (item: ITestHealthItem, offline?: IOfflineInfo) =>
+    !!offline?.failureReason && offline.failureReason.toLowerCase() !== formatStatus(item.status).toLowerCase();
 // the reason was written when the status was set: the runs since may tell another story
 const reasonWhen = (item: ITestHealthItem, now: Date) => (item.statusSince && item.status !== 'none' ? ` (when it was marked ${formatStatus(item.status)}, ${formatDayTime(item.statusSince, now)})` : '');
 
 // an exported failure of a test Test Health has not flagged (yet): no "Healthy" next to a failure
 const notFlagged = (item: ITestHealthItem) => item.status === 'none' && (!item.handling || item.handling === 'running');
 
-export const buildContextMarkdown = (ctx: IFixContext, files: IBundleFile[], now = new Date(), offline?: IOfflineInfo) => {
+export const buildContextMarkdown = (ctx: IFixContext, files: IBundleFile[], now = new Date(), offline?: IOfflineInfo, projectFiles?: string[]) => {
     const { item } = ctx;
     const failure = ctx.failure || {};
     const health = !offline || (offline.hasHealth && !notFlagged(item));
@@ -407,15 +406,15 @@ export const buildContextMarkdown = (ctx: IFixContext, files: IBundleFile[], now
     }
     if (health) {
         lines.push(`- Status: ${formatStatus(item.status)} since ${formatDayTime(item.statusSince, now)}`);
-        lines.push(`- Handling: ${formatHandling(item)}${item.handlingSetBy ? ` (set by ${item.handlingUserName || item.handlingSetBy}${item.handlingSince ? ` on ${formatDay(item.handlingSince, now)}` : ''})` : ''}`);
+        lines.push(`- Handling: ${formatHandling(item)}${item.handlingSetBy ? ` (set by ${item.handlingUserName || item.handlingSetBy}${item.handlingSince ? ` on ${formatDayTime(item.handlingSince, now)}` : ''})` : ''}`);
     }
     if (item.lastRuns?.length) {
         lines.push(`- Last runs (oldest → newest; P pass, F fail, R passed on retry, S skipped): ${item.lastRuns.join(' ')}`);
     }
     if (offline) {
         lines.push(`- Run: ${[offline.resultId ? `result #${offline.resultId}` : '', formatDayTime(offline.runDate, now), offline.environment ? `environment ${offline.environment}` : ''].filter(Boolean).join(' · ')}`);
-        if (offline.failureReason) {
-            lines.push(`- Failure reason set in CloudBeat: ${offline.failureReason}`);
+        if (ownFailureReason(item, offline)) {
+            lines.push(`- Failure reason set in CloudBeat: ${offline.failureReason ?? ''}`);
         }
         if (offline.sameErrorAsPreviousRun) {
             lines.push('- The previous run failed with the same error.');
@@ -450,7 +449,8 @@ export const buildContextMarkdown = (ctx: IFixContext, files: IBundleFile[], now
         lines.push(`- Failed step: ${failure.failedStep}`);
     }
     if (failure.location) {
-        lines.push(`- Location: ${failure.location}`);
+        const local = localLocations([failure.location], projectFiles)[0];
+        lines.push(`- Location: ${local}${local !== failure.location ? ` (reported as \`${failure.location}\`)` : ''}`);
     }
     lines.push('', 'Message:', '', fence(failure.message || '(no message)'));
     const stack = stackText(failure.stacktrace);
@@ -474,7 +474,10 @@ export const buildContextMarkdown = (ctx: IFixContext, files: IBundleFile[], now
     }
 
     if (ctx.history?.length) {
-        lines.push('## History', '', `${summarizeHistory(ctx, now).text}.`, '');
+        // runs before the code was last uploaded or synchronized ran another version of it
+        const synced = offline?.code?.syncedAt;
+        const older = synced ? ctx.history.filter(h => h.date && new Date(h.date) < new Date(synced)).length : 0;
+        lines.push('## History', '', `${summarizeHistory(ctx, now).text}.${older ? ` The ${older} run${older === 1 ? '' : 's'} before ${formatDayTime(synced, now)} ran an earlier version of the code (it was ${offline?.code?.syncType === 'git' ? 'synchronized' : 'uploaded'} then).` : ''}`, '');
         lines.push('| Date | Result | Status | Signature | Message |', '| --- | --- | --- | --- | --- |');
         for (const h of ctx.history) {
             lines.push(`| ${formatDayTime(h.date, now)} | ${h.resultId ? `#${h.resultId}` : ''} | ${mdCell(h.status)} | ${mdCell(h.signature)} | ${mdCell(h.message)} |`);
@@ -533,13 +536,6 @@ export interface IPromptOptions {
     projectFiles?: string[];
 }
 
-const STATUS_GUIDANCE: { [status: string]: string } = {
-    broken: 'It fails consistently, so the test most likely no longer matches the application (changed locator, text, flow or test data).',
-    flaky: 'It fails intermittently, so look for timing problems: missing waits for an element or network call, an explicit timeout shorter than a delay that varies from run to run, order dependent tests, shared test data, animations. Waits check at intervals, not continuously (in Playwright the gaps grow to several hundred milliseconds), so an element that appears shortly before the timeout can still fail the wait - and a screenshot taken after the failure then shows it. A fix must make it pass reliably, not just once.',
-    regressed: 'It passed before and now fails with the same product defect run after run, so the application most likely changed or broke, not the test. Do not change what the test checks to make it pass. Confirm from the evidence whether the application really misbehaves; if it does, there is nothing to fix in the test: explain the evidence so it can be reported as a bug. Only if the evidence shows the expected behaviour changed on purpose, update the test to the new behaviour.',
-    environment: 'CloudBeat attributes it to the environment (unreachable host, DNS, certificate, infrastructure). Check first whether the test code is involved at all - e.g. a hard-coded URL or host that changed. If it is purely infrastructure, there may be nothing to fix in the code: say so.',
-};
-
 export const buildPromptMarkdown = (ctx: IFixContext, { dir, files, now = new Date(), offline, projectFiles }: IPromptOptions) => {
     const { item } = ctx;
     const failure = ctx.failure || {};
@@ -570,8 +566,8 @@ export const buildPromptMarkdown = (ctx: IFixContext, { dir, files, now = new Da
     if (item.typicalCause) {
         lines.push(`- Typical cause: ${item.typicalCause}`);
     }
-    if (offline?.failureReason) {
-        lines.push(`- Failure reason set in CloudBeat: ${offline.failureReason}`);
+    if (ownFailureReason(item, offline)) {
+        lines.push(`- Failure reason set in CloudBeat: ${offline?.failureReason ?? ''}`);
     }
     lines.push(`- Error: \`${[failure.type, (failure.message || '').split('\n')[0]].filter(Boolean).join(': ') || 'no message'}\``);
     if (failure.failedStep) {
@@ -629,10 +625,10 @@ export const buildPromptMarkdown = (ctx: IFixContext, { dir, files, now = new Da
         step(`Compare \`${baselineShot}\` (last passing run) with \`${errorShot}\` (the failure): what changed on the page?`);
     }
     else if (errorShot) {
-        step(`Look at \`${errorShot}\`: the page at the moment of the failure. There is no screenshot of a passing run to compare with.`);
+        step(`Look at \`${errorShot}\`: the page at the moment of the failure. There is no screenshot of a passing run to compare with (CloudBeat keeps one only from a run started as a baseline).`);
     }
     if (has('trace.zip')) {
-        step(`Inspect the Playwright trace of the failing run: \`npx playwright show-trace ${dir}/trace.zip\` opens it for the user. If you cannot use a UI, unzip it into a temporary folder and read the \`*.trace\` and \`*.network\` files (JSON lines: actions, console, network, DOM snapshots). The page's HTML at each action is in the \`frame-snapshot\` lines of the \`*.trace\` file: search them for the element or text the test expects. Traces do not keep the content of scripts (\`size: -1\` in \`*.network\`): read the application's code if you have it, and use the timing of the network entries and screencast frames.`);
+        step(`Inspect the Playwright trace of the failing run: \`npx playwright show-trace ${dir}/trace.zip\` opens it for the user. If you cannot use a UI, unzip it into a temporary folder and read the \`*.trace\` and \`*.network\` files (JSON lines: actions, console, network, DOM snapshots). The page's HTML at each action is in the \`frame-snapshot\` lines of the \`*.trace\` file: search them for the element or text the test expects. Traces do not keep the content of scripts (\`size: -1\` in \`*.network\`): read the application's code if you have it (or fetch the script from the running application, if this machine can reach it), and use the timing of the network entries and screencast frames.`);
     }
     if (has('logs/network.har')) {
         step('`logs/network.har` has the network traffic of the failing run - check failed or slow requests around the failed step.');

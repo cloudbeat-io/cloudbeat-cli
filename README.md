@@ -60,6 +60,7 @@ cloudbeat-cli project list
 cloudbeat-cli project create --name <name> --type <type> --sync <git|manual|none> [options]
 cloudbeat-cli project sync <projectNameOrId> [--dir <dir> | --file <zip>] [--wait]
 cloudbeat-cli project status <projectNameOrId>
+cloudbeat-cli project export [projectNameOrId] [--failures on|off] [--suites <ids|all>] [--case-runs on|off] [--new-only on|off] [--include <kinds|all>] [--monitors on|off] [--monitor-ids <ids|all>]
 ```
 
 **`project create` options**:
@@ -72,6 +73,8 @@ cloudbeat-cli project status <projectNameOrId>
 * `--wait` - wait for the initial synchronization to finish.
 
 `project sync` without `--dir`/`--file` triggers Git synchronization.
+
+`project export` shows or changes what a project writes to the export folder of an on-premises CloudBeat that has one (failed runs as `*.cb-failures.zip`, monitor runs as `*.cb-monitor.jsonl`; see `tests fix --from` below). Only the options given change; `--include` takes `trace`, `screenshots`, `logs`, `video`, `har`, `attachments`.
 
 ### Test Health: fix broken tests with your own AI agent
 CloudBeat Test Health classifies failing tests as broken, flaky or environment related, and can quarantine or mute them. These commands bring that into your IDE. CloudBeat does not fix the tests itself - the failure context is downloaded for the AI coding agent you already use locally (Claude Code, Codex, Gemini CLI, GitHub Copilot).
@@ -99,7 +102,7 @@ cloudbeat-cli tests fix --from <file.cb-failures.zip>                 # lists it
 cloudbeat-cli tests fix --from <file.cb-failures.zip|folder> <test>   # writes .cloudbeat/fix/<test>/
 ```
 * `<test>` is the test name (or a unique part of it), its folder in the export (`02_checkout-apply-promo-code` or `2`) or its case id. With the export folder, the newest export in which the test failed is used. A folder extracted from a zip works too. An export with one failed test needs no `<test>`.
-* The bundle has the same files, and `PROMPT.md` is written for a machine that can't reach CloudBeat: no unquarantine command; the fixed project goes back the way the team delivers code (copied to the shared folder and uploaded, or pushed). It names the code that ran (uploaded file and time, or Git branch and commit) and warns when the local Git commit is not the one CloudBeat ran. Files CloudBeat left out of the export (size limit, failed downloads) are listed as warnings.
+* The bundle has the same files, and `PROMPT.md` is written for a machine that can't reach CloudBeat: no unquarantine command; the fixed project goes back the way the team delivers code (copied to the shared folder and uploaded, or pushed). It names the code that ran (uploaded file and time, or Git branch and commit) and compares the local files with the list of files that ran (`code.json`), so it says whether the local copy is the code that ran or which files changed - run it in the project's root folder. Files CloudBeat left out of the export (size limit, failed downloads) are listed as warnings.
 
 The `cb-fix` skill (`/cb-fix`; `/cloudbeat-fix` with the Claude Code wizard) does all of it: picks the test, gets its evidence from CloudBeat or from an export, fixes and verifies the test, and puts it back into the runs.
 ### Xray test cases

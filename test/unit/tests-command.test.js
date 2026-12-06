@@ -130,7 +130,7 @@ describe('fix bundle documents', () => {
         const md = th.buildContextMarkdown(ctx, files, NOW);
         assert.match(md, /^# Checkout › Apply promo code/);
         assert.match(md, /- Status: Broken since Nov 12 08:14/);
-        assert.match(md, /- Handling: Quarantined \(set by policy on Nov 13\)/);
+        assert.match(md, /- Handling: Quarantined \(set by policy on Nov 13 \d\d:\d\d\)/);
         assert.match(md, /- Reason \(when it was marked Broken, Nov 12 08:14\): #promo-input no longer exists.* \(decided by rule #14, 92% confidence\)/);
         assert.match(md, /- Failed step: Fill promo code/);
         assert.match(md, /waiting for locator\('#promo-input'\)/);
@@ -180,6 +180,22 @@ describe('fix bundle documents', () => {
         assert.match(md, /--repeat-each 5/);
         const running = th.buildPromptMarkdown({ ...ctx, item: { ...ctx.item, handling: 'running' } }, { dir: 'out/x', files: [], now: NOW });
         assert.doesNotMatch(running, /tests unquarantine/);
+    });
+
+    it('context.md: local location, runs of older code, no failure reason that repeats the status', () => {
+        const offline = { export: 'x.cb-failures.zip', hasHealth: true, failureReason: 'Broken', code: { syncType: 'manual', syncedAt: '2026-11-12T00:00:00' } };
+        const md = th.buildContextMarkdown(ctx, [], NOW, offline, ['e2e/tests/checkout/promo.spec.ts']);
+        assert.match(md, /- Location: e2e\/tests\/checkout\/promo\.spec\.ts:42 \(reported as `tests\/checkout\/promo\.spec\.ts:42`\)/);
+        assert.match(md, /The 4 runs before Nov 12 00:00 ran an earlier version of the code \(it was uploaded then\)\./);
+        assert.doesNotMatch(md, /Failure reason set in CloudBeat/);
+        const own = th.buildContextMarkdown(ctx, [], NOW, { ...offline, failureReason: 'Test data' });
+        assert.match(own, /- Failure reason set in CloudBeat: Test data/);
+    });
+
+    it('says that an AI classification gives no cause, and when a passing screenshot exists', () => {
+        const ai = th.buildPromptMarkdown({ ...ctx, item: { ...ctx.item, source: 'ai', confidence: null } }, { dir: 'out/x', files: [{ path: 'screenshots/error.png' }], now: NOW });
+        assert.match(ai, /decided by AI\) - the AI only classified the failure; it gave no cause/);
+        assert.match(ai, /no screenshot of a passing run to compare with \(CloudBeat keeps one only from a run started as a baseline\)/);
     });
 
     it('PROMPT.md names the local files of the failure location', () => {
@@ -271,6 +287,32 @@ describe('tests commands against a mocked API', () => {
     after(async () => {
         await api.close();
         fs.rmSync(tmpDir, { recursive: true, force: true });
+    });
+
+    it('project export shows and changes what a project writes to the export folder', async () => {
+        const shown = await cli(['project', 'export', 'Web Store Regression']);
+        assert.strictEqual(shown.code, 0, shown.stdout + shown.stderr);
+        assert.match(shown.stdout, /Failed runs: off\n {2}Monitor runs: off/);
+        assert.strictEqual(lastRequest('/folder-export/api/projects').method, 'GET');
+
+        const on = await cli(['--json', 'project', 'export', '12432', '--failures', 'on', '--suites', '1001489,7', '--include', 'trace,screenshots']);
+        assert.strictEqual(on.code, 0, on.stdout + on.stderr);
+        const put = lastRequest('/folder-export/api/projects');
+        assert.strictEqual(put.method, 'PUT');
+        assert.deepStrictEqual(put.query, { projectId: '12432' });
+        assert.deepStrictEqual(put.data.failures, { enabled: true, suiteIds: [1001489, 7], caseRuns: true, newOnly: false, include: ['trace', 'screenshots'] });
+        assert.deepStrictEqual(put.data.monitors, { enabled: false, monitorIds: null });
+        assert.strictEqual(on.json.changed, true);
+
+        // only what an option names changes
+        const text = await cli(['project', 'export', '12432', '--suites', 'all', '--new-only', 'on']);
+        assert.match(text.stdout, /Failed runs: on - suites: all; runs of single test cases: yes; only failures new since the previous run; files: trace, screenshots/);
+
+        const bad = await cli(['--json', 'project', 'export', '12432', '--failures', 'maybe']);
+        assert.strictEqual(bad.json.code, 'invalid_args');
+        const off = await cli(['--json', 'project', 'export', 'No Export']);
+        assert.strictEqual(off.json.code, 'not_found');
+        assert.match(off.json.error, /not turned on for this CloudBeat installation/);
     });
 
     it('tests broken requires a project', async () => {

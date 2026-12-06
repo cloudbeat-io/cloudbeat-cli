@@ -90,6 +90,16 @@ function startMockApi() {
                 const handling = { 'quarantine': 'quarantined', 'unquarantine': 'verifying', 'ignore': 'ignored', 'stop-ignoring': 'running' }[data.action];
                 return send(200, { statusCode: 200, data: { ...testHealth.promoItem, handling, verifyPasses: 0 } });
             }
+            if (path === '/folder-export/api/projects') {
+                if (query.projectName === 'No Export') {
+                    return send(404, { message: 'Folder export is not turned on for this CloudBeat installation' });
+                }
+                if (req.method === 'PUT') {
+                    state.folderExport = data;
+                }
+                const settings = state.folderExport || { failures: { enabled: false, suiteIds: null, caseRuns: true, newOnly: false, include: null }, monitors: { enabled: false, monitorIds: null } };
+                return send(200, { statusCode: 200, data: settings });
+            }
             if (path === '/test-health/api/optimize') {
                 return send(200, { statusCode: 200, data: { ...testHealth.optimizeReport, days: parseInt(query.days || '30', 10) } });
             }

@@ -376,8 +376,9 @@ export const writeOfflineBundle = async (source: IExportSource, run: IExportRun,
         ...files,
         { path: 'PROMPT.md', description: 'ready-made instructions for your AI agent' },
     ];
-    fs.writeFileSync(path.join(dir, 'context.md'), buildContextMarkdown(ctx, all, now, offline));
-    fs.writeFileSync(path.join(dir, 'PROMPT.md'), buildPromptMarkdown(ctx, { dir: toDisplayPath(dir), files: all, now, offline, projectFiles: listProjectFiles(process.cwd()) }));
+    const projectFiles = listProjectFiles(process.cwd());
+    fs.writeFileSync(path.join(dir, 'context.md'), buildContextMarkdown(ctx, all, now, offline, projectFiles));
+    fs.writeFileSync(path.join(dir, 'PROMPT.md'), buildPromptMarkdown(ctx, { dir: toDisplayPath(dir), files: all, now, offline, projectFiles }));
     return { dir, files: all, warnings, ctx, offline };
 };
 
