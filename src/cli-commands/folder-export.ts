@@ -144,8 +144,7 @@ export const projectExport = async (auth: IAuth, projectArg: string | undefined,
         return out.success({ project: params, settings: saved, changed: true }, `${describeSettings(label, saved)}\nSaved.`);
     }
     catch (e: any) {
-        const body = e?.response?.data;
-        const detail = typeof body?.message === 'string' ? body.message : typeof body === 'string' && body.length < 300 ? body : '';
+        const detail = out.apiErrorDetail(e);
         if (out.httpStatus(e) === 404) {
             return out.fail(`Folder export settings of "${label}": ${detail || 'not found'}`, 'not_found');
         }

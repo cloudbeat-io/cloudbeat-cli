@@ -92,7 +92,7 @@ function startMockApi() {
             }
             if (path === '/folder-export/api/projects') {
                 if (query.projectName === 'No Export') {
-                    return send(404, { message: 'Folder export is not turned on for this CloudBeat installation' });
+                    return send(404, { statusCode: 404, errorMessage: { message: 'Folder export is not turned on for this CloudBeat installation' } });
                 }
                 if (req.method === 'PUT') {
                     state.folderExport = data;
