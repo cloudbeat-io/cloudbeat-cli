@@ -462,8 +462,9 @@ export const writeFixBundle = async (auth: IAuth, ctx: IFixContext, outDir: stri
         ...files,
         { path: 'PROMPT.md', description: 'ready-made instructions for your AI agent' },
     ];
-    fs.writeFileSync(path.join(dir, 'context.md'), buildContextMarkdown(ctx, all));
-    fs.writeFileSync(path.join(dir, 'PROMPT.md'), buildPromptMarkdown(ctx, { dir: display, files: all, projectFiles: listProjectFiles(process.cwd()) }));
+    const projectFiles = listProjectFiles(process.cwd());
+    fs.writeFileSync(path.join(dir, 'context.md'), buildContextMarkdown(ctx, all, undefined, undefined, projectFiles));
+    fs.writeFileSync(path.join(dir, 'PROMPT.md'), buildPromptMarkdown(ctx, { dir: display, files: all, projectFiles }));
     return { dir, files: all, warnings };
 };
 

@@ -5,6 +5,7 @@ import colors from 'colors';
 import { Command } from 'commander';
 const program = new Command();
 import { fixFrom } from './cli-commands/fix-from';
+import * as folderExportCmd from './cli-commands/folder-export';
 import gitInfoCmd from './cli-commands/git-info';
 import initCmd from './cli-commands/init';
 import { login, logout, whoami } from './cli-commands/login';
@@ -114,7 +115,7 @@ program
 // project commands
 const projectCommands = program
 .command('project', { isDefault: false })
-.description('manage CloudBeat projects: list, create, sync, status');
+.description('manage CloudBeat projects: list, create, sync, status, export');
 
 projectCommands
 .command('list')
@@ -156,6 +157,21 @@ projectCommands
 .action((projectNameOrId, opts) => {
     noCommandExecuted = false;
     projectCmd.sync(getAuth(), projectNameOrId, opts);
+});
+
+projectCommands
+.command('export [project]')
+.option('--failures <on|off>', 'write failed runs to the export folder (*.cb-failures.zip)')
+.option('--suites <ids>', 'only runs of these suites: ids separated by commas, or "all"')
+.option('--case-runs <on|off>', 'also runs of single test cases')
+.option('--new-only <on|off>', 'only runs with failures that are new since the previous run')
+.option('--include <kinds>', 'files to put into a zip: trace, screenshots, logs, video, har, attachments (comma separated), or "all"')
+.option('--monitors <on|off>', 'write monitor runs to the export folder (*.cb-monitor.jsonl)')
+.option('--monitor-ids <ids>', 'only these monitors: ids separated by commas, or "all"')
+.description('show or change what a project writes to the export folder of an on-premises CloudBeat (project by name or id; defaults to CB_PROJECT or .cloudbeat/setup.md)')
+.action((project, opts) => {
+    noCommandExecuted = false;
+    folderExportCmd.projectExport(getAuth(), project, opts);
 });
 
 projectCommands
