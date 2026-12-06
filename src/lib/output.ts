@@ -39,6 +39,19 @@ export const fail = (message: string, code = 'error', data: object = {}): never 
 
 export const httpStatus = (e: any): number | undefined => e?.status || e?.response?.status;
 
+/**
+ * The API's own explanation of an error: { message }, the Admin API's envelope { statusCode, errorMessage } (a text,
+ * or { message }), or a short plain text from a proxy.
+ */
+export const apiErrorDetail = (e: any): string => {
+    const body = e?.response?.data;
+    const raw = typeof body === 'string' ? body
+        : typeof body?.message === 'string' ? body.message
+            : typeof body?.errorMessage === 'string' ? body.errorMessage
+                : typeof body?.errorMessage?.message === 'string' ? body.errorMessage.message : '';
+    return raw.length < 500 ? raw : '';
+};
+
 export const errorMessage = (e: any): string => {
     const status = httpStatus(e);
     const msg = e?.message || String(e);

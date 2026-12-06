@@ -48,10 +48,7 @@ const unwrap = (body: any) =>
 const client = (auth: IAuth) => new TestHealthClient(auth.apiKey, auth.apiBaseUrl);
 
 const failWithApiError = (what: string, e: any): never => {
-    const body = e?.response?.data;
-    // the API returns { message } for 400/404, or plain text from proxies
-    const raw = typeof body === 'string' ? body : typeof body?.message === 'string' ? body.message : '';
-    const detail = raw.length < 500 ? raw : '';
+    const detail = out.apiErrorDetail(e);
     if (out.httpStatus(e) === 404) {
         return out.fail(`${what}: not found${detail ? ` - ${detail}` : ''}`, 'not_found');
     }
