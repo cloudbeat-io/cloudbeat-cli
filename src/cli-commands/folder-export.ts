@@ -10,7 +10,7 @@ import { PROJECT_REQUIRED, projectParams, resolveProject } from '../lib/projectR
  */
 
 const SETTINGS_PATH = '/folder-export/api/projects';
-const INCLUDE_KINDS = ['trace', 'screenshots', 'logs', 'video', 'har', 'attachments'];
+const INCLUDE_KINDS = ['trace', 'screenshots', 'logs', 'video', 'har', 'attachments', 'environment'];
 
 export interface IFolderExportSettings {
     failures: { enabled: boolean; suiteIds?: number[] | null; caseRuns: boolean; newOnly: boolean; include?: string[] | null };
