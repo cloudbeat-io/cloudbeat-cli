@@ -39,6 +39,10 @@ export default async function(testId: number | string, testType: string, apiKey:
         apiBaseUrl: host,
         apiKey: apiKey,
     });
+    // "--project" means the case or suite is given by name. A number given with it is still an id (agents pass
+    // --project out of habit): the API takes an id, or a name with its project, never both (400 Bad Request).
+    const isNumber = /^\d+$/.test(String(testId).trim());
+    const byName = !!projectName && (testType === 'monitor' || !isNumber);
     const runOpts = {
         testAttributes: attr,
         tags,
@@ -48,15 +52,14 @@ export default async function(testId: number | string, testType: string, apiKey:
         sprintName,
         buildName,
         pipelineName,
-        testName: projectName ? testId as string : undefined,
-        projectName,
+        testName: byName ? testId as string : undefined,
+        projectName: byName ? projectName : undefined,
         // Test Health: run quarantined cases too. Not in the client's RunOptions type yet, sent as is in the request body
         ...(includeQuarantined ? { includeQuarantined: true } : {}),
     };
 
-    // if project name is specified then user wants to execute case/suite by its name
-    // and we should pass 0 for the id
-    if (projectName) {
+    // by name: the API expects 0 for the id
+    if (byName) {
         testId = 0;
     }
 
