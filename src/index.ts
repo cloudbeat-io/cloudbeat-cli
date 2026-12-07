@@ -165,7 +165,7 @@ projectCommands
 .option('--suites <ids>', 'only runs of these suites: ids separated by commas, or "all"')
 .option('--case-runs <on|off>', 'also runs of single test cases')
 .option('--new-only <on|off>', 'only runs with failures that are new since the previous run')
-.option('--include <kinds>', 'files to put into a zip: trace, screenshots, logs, video, har, attachments (comma separated), or "all"')
+.option('--include <kinds>', 'files to put into a zip: trace, screenshots, logs, video, har, attachments, environment (comma separated), or "all"')
 .option('--monitors <on|off>', 'write monitor runs to the export folder (*.cb-monitor.jsonl)')
 .option('--monitor-ids <ids>', 'only these monitors: ids separated by commas, or "all"')
 .description('show or change what a project writes to the export folder of an on-premises CloudBeat (project by name or id; defaults to CB_PROJECT or .cloudbeat/setup.md)')
