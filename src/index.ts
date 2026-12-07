@@ -411,7 +411,7 @@ program
 // start command
 program
 .command('start <testType> <testId>', { isDefault: true })
-.option('--project <projectName>', 'if project name is specified, then \'testId\' should specify case/suite name instead of an id')
+.option('--project <projectName>', 'if project name is specified, then \'testId\' should specify case/suite name instead of an id (a number is still taken as an id)')
 .option('--tags <tags>', 'list of comma separated Suite tags to execute', tagsOptionParser)
 .option('-a, --attr <attributes>', 'list of comma separated name-value pairs to be passed to the test script', attrOptionParser)
 .option('-e, --env <environmentName>', 'name of the environment to be associated with the test')
