@@ -7,6 +7,7 @@
   "scripts": {
     "clean": "rimraf ./build ./out",
     "compile": "tsc",
+    "package": "npm i && npm run build && node scripts/package.js",
     "build": "npm run clean && npm run lint && npm run compile",
     "prod": "cross-env ./build/index.js",
     "debug": "cross-env DEBUG=* ts-node-dev --transpile-only src/index.ts",
@@ -18,6 +19,11 @@
     "prepublishOnly": "npm run build",
     "prepare": "husky install"
   },
+  "files": [
+    "build",
+    "agents",
+    "!build/**/*.map"
+  ],
   "bin": {
     "cloudbeat-cli": "./build/index.js"
   },
@@ -37,8 +43,9 @@
   "homepage": "https://github.com/oxygenhq/cloudbeat-cli#readme",
   "dependencies": {
     "@cloudbeat/client": "2.4.1",
+    "@cloudbeat/types": "1.0.8",
     "archiver": "8.0.0",
-    "axios": "1.22.0",
+    "axios": "1.23.0",
     "colors": "1.4.0",
     "commander": "14.0.3",
     "date-format": "4.0.14",
@@ -48,21 +55,20 @@
     "xmlbuilder": "15.1.1"
   },
   "devDependencies": {
-    "@cloudbeat/types": "1.0.8",
     "@eslint/js": "10.0.1",
-    "@stylistic/eslint-plugin": "6.1.0",
+    "@stylistic/eslint-plugin": "6.1.1",
     "@types/node": "22.20.7",
     "cross-env": "10.1.0",
     "eslint": "10.16.0",
     "eslint-config-prettier": "10.2.0",
-    "eslint-plugin-import-x": "4.19.1",
-    "globals": "17.15.0",
+    "eslint-plugin-import-x": "4.20.5",
+    "globals": "17.15.1",
     "husky": "7.0.4",
     "moxios": "0.4.0",
-    "rimraf": "6.1.4",
+    "rimraf": "6.1.6",
     "ts-node-dev": "^2.0.0",
     "typescript": "5.9.3",
-    "typescript-eslint": "8.75.0"
+    "typescript-eslint": "8.77.0"
   },
   "publishConfig": {
     "access": "public",
