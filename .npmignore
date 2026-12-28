@@ -1,8 +1,0 @@
-src/*
-test/*
-*.xml
-.eslintrc.*
-babel.config.js
-.husky/*
-tsconfig.json
-mock-server/*
